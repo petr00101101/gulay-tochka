@@ -21,6 +21,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import ru.gulaytochka.app.GulayApp
 import ru.gulaytochka.app.MainActivity
 import ru.gulaytochka.app.R
@@ -34,6 +35,7 @@ class FakeGpsService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         engine = FakeGpsEngine(this)
     }
 
@@ -46,6 +48,20 @@ class FakeGpsService : Service() {
             else -> {
                 if (!hasLocationPermission(this)) {
                     Log.w(TAG, "No location permission")
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                // Sticky restart / cold start: do not raise FGS if nothing to mock
+                val shouldRun = try {
+                    runBlocking {
+                        val snap = (application as GulayApp).container.prefs.snapshot()
+                        snap.scheduleEnabled || snap.manualActive
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "prefs check failed", e)
+                    true
+                }
+                if (!shouldRun) {
                     stopSelf()
                     return START_NOT_STICKY
                 }
@@ -184,6 +200,7 @@ class FakeGpsService : Service() {
     }
 
     override fun onDestroy() {
+        isRunning = false
         loopJob?.cancel()
         loopJob = null
         try {
@@ -204,6 +221,9 @@ class FakeGpsService : Service() {
         private const val TAG = "FakeGpsService"
         const val ACTION_STOP = "ru.gulaytochka.app.STOP_FAKE_GPS"
         private const val NOTIF_ID = 42
+
+        @Volatile
+        private var isRunning: Boolean = false
 
         fun hasLocationPermission(context: Context): Boolean {
             val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
@@ -228,21 +248,10 @@ class FakeGpsService : Service() {
         }
 
         fun stop(context: Context) {
+            // Only stopService — never startForegroundService(ACTION_STOP) (FGS timeout crash)
             try {
-                // Prefer stopService — startService(ACTION_STOP) can fail in background on API 26+
-                val stopped = context.stopService(Intent(context, FakeGpsService::class.java))
-                if (!stopped) {
-                    context.startService(
-                        Intent(context, FakeGpsService::class.java).setAction(ACTION_STOP),
-                    )
-                }
+                context.stopService(Intent(context, FakeGpsService::class.java))
             } catch (_: Exception) {
-                try {
-                    context.startService(
-                        Intent(context, FakeGpsService::class.java).setAction(ACTION_STOP),
-                    )
-                } catch (_: Exception) {
-                }
             }
         }
 

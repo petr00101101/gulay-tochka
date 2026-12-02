@@ -1,7 +1,12 @@
 package ru.gulaytochka.app.ui.screens
 
 import android.Manifest
+import android.app.AlarmManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -88,6 +93,30 @@ fun MoreScreen(
             )
             TextButton(onClick = { SetupIntents.openAppSettings(context) }) {
                 Text("Открыть настройки приложения")
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val am = remember {
+                    context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                }
+                val canExact = remember { am.canScheduleExactAlarms() }
+                if (!canExact) {
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            try {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                        data = Uri.parse("package:${context.packageName}")
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    },
+                                )
+                            } catch (_: Exception) {
+                                SetupIntents.openAppSettings(context)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Разрешить точные будильники (расписание)") }
+                }
             }
         }
 

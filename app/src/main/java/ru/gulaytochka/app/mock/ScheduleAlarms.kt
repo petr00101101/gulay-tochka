@@ -8,7 +8,10 @@ import android.os.Build
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import ru.gulaytochka.app.GulayApp
+import ru.gulaytochka.app.domain.ScheduleEvaluator
 import java.util.Calendar
 
 object ScheduleAlarms {
@@ -16,56 +19,61 @@ object ScheduleAlarms {
     private const val BOUNDARY_MAX = 64
     private const val HOURLY_CODE = 999
 
+    private val mutex = Mutex()
+
     fun reschedule(context: Context) {
+        val appContext = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
-            val app = context.applicationContext as? GulayApp ?: return@launch
-            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val snap = app.container.prefs.snapshot()
-            val slots = app.container.schedules.enabledWithPlaces()
+            mutex.withLock {
+                val app = appContext as? GulayApp ?: return@withLock
+                val am = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                val snap = app.container.prefs.snapshot()
+                val slots = app.container.schedules.enabledWithPlaces()
 
-            // Do not keep firing alarms when schedule is off or there are no slots
-            if (!snap.scheduleEnabled || slots.isEmpty()) {
-                cancelAll(context, am)
-                return@launch
-            }
+                if (!snap.scheduleEnabled || slots.isEmpty()) {
+                    cancelAll(appContext, am)
+                    return@withLock
+                }
 
-            cancelAll(context, am)
+                cancelAll(appContext, am)
 
-            val boundaries = slots
-                .flatMap { listOf(it.slot.startMinutes, it.slot.endMinutes) }
-                .distinct()
-                .take(BOUNDARY_MAX)
+                val boundaries = slots
+                    .flatMap { listOf(it.slot.startMinutes, it.slot.endMinutes) }
+                    .distinct()
+                    .sorted()
+                    .take(BOUNDARY_MAX)
 
-            boundaries.forEachIndexed { index, minutes ->
-                val cal = nextOccurrence(minutes)
-                val pi = PendingIntent.getBroadcast(
-                    context,
-                    BOUNDARY_BASE + index,
-                    Intent(context, ScheduleAlarmReceiver::class.java),
+                boundaries.forEachIndexed { index, minutes ->
+                    val cal = nextOccurrence(minutes, slots.map { it.slot.daysMask })
+                    val pi = PendingIntent.getBroadcast(
+                        appContext,
+                        BOUNDARY_BASE + index,
+                        Intent(appContext, ScheduleAlarmReceiver::class.java),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    )
+                    setExact(am, cal.timeInMillis, pi)
+                }
+
+                val hourly = Calendar.getInstance().apply {
+                    add(Calendar.HOUR_OF_DAY, 1)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 5)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                val hourlyPi = PendingIntent.getBroadcast(
+                    appContext,
+                    HOURLY_CODE,
+                    Intent(appContext, ScheduleAlarmReceiver::class.java),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
-                setExact(am, cal.timeInMillis, pi)
+                setExact(am, hourly.timeInMillis, hourlyPi)
             }
-
-            val hourly = Calendar.getInstance().apply {
-                add(Calendar.HOUR_OF_DAY, 1)
-                set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 5)
-                set(Calendar.MILLISECOND, 0)
-            }
-            val hourlyPi = PendingIntent.getBroadcast(
-                context,
-                HOURLY_CODE,
-                Intent(context, ScheduleAlarmReceiver::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            setExact(am, hourly.timeInMillis, hourlyPi)
         }
     }
 
     fun cancel(context: Context) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        cancelAll(context, am)
+        cancelAll(context.applicationContext, am)
     }
 
     private fun cancelAll(context: Context, am: AlarmManager) {
@@ -109,18 +117,34 @@ object ScheduleAlarms {
         }
     }
 
-    private fun nextOccurrence(minutesOfDay: Int): Calendar {
+    /**
+     * Next wall-clock occurrence of [minutesOfDay], preferring a day that any slot mask allows.
+     * Falls back to tomorrow if no mask match within a week.
+     */
+    private fun nextOccurrence(minutesOfDay: Int, dayMasks: List<Int>): Calendar {
         val clamped = minutesOfDay.coerceIn(0, 24 * 60 - 1)
+        val unionMask = dayMasks.fold(0) { acc, m -> acc or m }.let { if (it == 0) 0b1111111 else it }
         val now = Calendar.getInstance()
-        val target = Calendar.getInstance().apply {
+
+        for (offset in 0..7) {
+            val target = Calendar.getInstance().apply {
+                add(Calendar.DAY_OF_YEAR, offset)
+                set(Calendar.HOUR_OF_DAY, clamped / 60)
+                set(Calendar.MINUTE, clamped % 60)
+                set(Calendar.SECOND, 1)
+                set(Calendar.MILLISECOND, 0)
+            }
+            if (!target.after(now)) continue
+            val bit = ScheduleEvaluator.dayBit(target)
+            if ((unionMask shr bit) and 1 == 1) return target
+        }
+
+        return Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, 1)
             set(Calendar.HOUR_OF_DAY, clamped / 60)
             set(Calendar.MINUTE, clamped % 60)
             set(Calendar.SECOND, 1)
             set(Calendar.MILLISECOND, 0)
         }
-        if (!target.after(now)) {
-            target.add(Calendar.DAY_OF_YEAR, 1)
-        }
-        return target
     }
 }

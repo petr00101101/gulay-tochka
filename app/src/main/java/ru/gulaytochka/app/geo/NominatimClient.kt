@@ -87,8 +87,10 @@ class NominatimClient(
     private suspend fun executeThrottled(url: String): String? = gate.withLock {
         val wait = 1100L - (System.currentTimeMillis() - lastRequestAt)
         if (wait > 0) delay(wait)
+        val body = execute(url)
+        // Throttle from end of request to respect Nominatim 1 req/s policy
         lastRequestAt = System.currentTimeMillis()
-        execute(url)
+        body
     }
 
     private fun execute(url: String): String? {

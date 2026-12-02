@@ -14,12 +14,17 @@ object GeoIntentParser {
         if (uri == null || uri.scheme != "geo") return null
         val ssp = uri.schemeSpecificPart ?: return null
         val beforeQuery = ssp.substringBefore('?').replace('+', ' ')
-        val direct = CoordParser.parse(beforeQuery)
-        if (direct != null && (direct.first != 0.0 || direct.second != 0.0)) {
-            return direct
-        }
-        val q = uri.getQueryParameter("q") ?: return direct
+        meaningful(CoordParser.parse(beforeQuery))?.let { return it }
+
+        val q = uri.getQueryParameter("q") ?: return null
         val qCoords = q.substringBefore('(').trim()
-        return CoordParser.parse(qCoords) ?: direct
+        return meaningful(CoordParser.parse(qCoords))
+    }
+
+    /** Reject null-island (0,0) — usually means "unset" in geo: deep links. */
+    private fun meaningful(pair: Pair<Double, Double>?): Pair<Double, Double>? {
+        if (pair == null) return null
+        if (pair.first == 0.0 && pair.second == 0.0) return null
+        return pair
     }
 }

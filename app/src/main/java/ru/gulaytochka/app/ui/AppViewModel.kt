@@ -95,7 +95,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             scheduleEnabled = prefs.scheduleEnabled,
             manualActive = prefs.manualActive,
             active = active,
-            upcoming = ScheduleEvaluator.nextUpcoming(withPlaces),
+            upcoming = if (prefs.scheduleEnabled) {
+                ScheduleEvaluator.nextUpcoming(withPlaces)
+            } else {
+                null
+            },
             places = placeList,
             slots = fullSlots,
         )

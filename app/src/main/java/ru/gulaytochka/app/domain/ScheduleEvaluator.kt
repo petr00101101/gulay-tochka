@@ -2,6 +2,7 @@ package ru.gulaytochka.app.domain
 
 import ru.gulaytochka.app.data.SlotWithPlace
 import java.util.Calendar
+import java.util.Locale
 
 data class ActiveTarget(
     val label: String,
@@ -26,17 +27,40 @@ object ScheduleEvaluator {
         }
     }
 
+    /** Previous weekday bit in Mon=0…Sun=6 space. */
+    fun previousDayBit(bit: Int): Int = (bit + 6) % 7
+
     fun nowMinutes(calendar: Calendar = Calendar.getInstance()): Int =
         calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
 
-    fun pickActive(slots: List<SlotWithPlace>, calendar: Calendar = Calendar.getInstance()): ActiveTarget? {
+    fun isSlotActive(
+        daysMask: Int,
+        startMinutes: Int,
+        endMinutes: Int,
+        enabled: Boolean = true,
+        calendar: Calendar = Calendar.getInstance(),
+    ): Boolean {
+        if (!enabled) return false
+        if (startMinutes == endMinutes) return false
         val bit = dayBit(calendar)
         val now = nowMinutes(calendar)
+        return if (startMinutes < endMinutes) {
+            // Same-day window
+            ((daysMask shr bit) and 1 == 1) && now in startMinutes..endMinutes
+        } else {
+            // Overnight: evening belongs to start day; morning tail belongs to previous day
+            when {
+                now >= startMinutes -> ((daysMask shr bit) and 1 == 1)
+                now <= endMinutes -> ((daysMask shr previousDayBit(bit)) and 1 == 1)
+                else -> false
+            }
+        }
+    }
+
+    fun pickActive(slots: List<SlotWithPlace>, calendar: Calendar = Calendar.getInstance()): ActiveTarget? {
         val matching = slots.filter { swp ->
             val s = swp.slot
-            if (!s.enabled) return@filter false
-            if ((s.daysMask shr bit) and 1 == 0) return@filter false
-            inRange(now, s.startMinutes, s.endMinutes)
+            isSlotActive(s.daysMask, s.startMinutes, s.endMinutes, s.enabled, calendar)
         }
         // Later start wins on overlap
         val best = matching.maxByOrNull { it.slot.startMinutes } ?: return null
@@ -59,7 +83,12 @@ object ScheduleEvaluator {
         val todayBit = dayBit(probe)
 
         val todayLater = enabled
-            .filter { (it.slot.daysMask shr todayBit) and 1 == 1 && it.slot.startMinutes > nowMin }
+            .filter { swp ->
+                val s = swp.slot
+                if ((s.daysMask shr todayBit) and 1 == 0) return@filter false
+                // For overnight, "start later today" still uses startMinutes > now
+                s.startMinutes > nowMin
+            }
             .minByOrNull { it.slot.startMinutes }
         if (todayLater != null) {
             return ActiveTarget(
@@ -72,7 +101,6 @@ object ScheduleEvaluator {
             )
         }
 
-        // Look ahead up to a week for the next matching day
         for (offset in 1..7) {
             probe.add(Calendar.DAY_OF_YEAR, 1)
             val bit = dayBit(probe)
@@ -93,21 +121,10 @@ object ScheduleEvaluator {
         return null
     }
 
-    private fun inRange(now: Int, start: Int, end: Int): Boolean {
-        if (start == end) return false
-        // Inclusive end so 00:00–23:59 covers the whole day including 23:59
-        return if (start < end) {
-            now in start..end
-        } else {
-            // overnight, e.g. 22:00–06:00
-            now >= start || now <= end
-        }
-    }
-
     fun formatMinutes(m: Int): String {
         val normalized = ((m % (24 * 60)) + 24 * 60) % (24 * 60)
         val h = normalized / 60
         val min = normalized % 60
-        return String.format(java.util.Locale.US, "%02d:%02d", h, min)
+        return String.format(Locale.US, "%02d:%02d", h, min)
     }
 }

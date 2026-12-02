@@ -9,6 +9,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
@@ -27,6 +30,7 @@ fun OsmMap(
     onMapClick: (Double, Double) -> Unit,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val clickHandler = remember { ClickHolder(onMapClick) }
     clickHandler.onClick = onMapClick
     val lastPin = remember { DoubleArray(2) { Double.NaN } }
@@ -57,7 +61,6 @@ fun OsmMap(
             }
             overlays.add(0, MapEventsOverlay(receiver))
             controller.setCenter(GeoPoint(centerLat, centerLng))
-            // Keep parent scroll from stealing map gestures
             setOnTouchListener { v, _ ->
                 v.parent?.requestDisallowInterceptTouchEvent(true)
                 false
@@ -65,9 +68,26 @@ fun OsmMap(
         }
     }
 
-    DisposableEffect(Unit) {
-        mapView.onResume()
+    DisposableEffect(lifecycleOwner, mapView) {
+        val observer = LifecycleEventObserver { _, event ->
+            try {
+                when (event) {
+                    Lifecycle.Event.ON_RESUME -> mapView.onResume()
+                    Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                    else -> Unit
+                }
+            } catch (_: Exception) {
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            try {
+                mapView.onResume()
+            } catch (_: Exception) {
+            }
+        }
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             try {
                 mapView.onPause()
             } catch (_: Exception) {
