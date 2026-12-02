@@ -16,18 +16,22 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -50,13 +54,20 @@ fun ScheduleScreen(
     onSave: (ScheduleSlotEntity) -> Unit,
     onDelete: (Long) -> Unit,
 ) {
-    var placeId by remember { mutableStateOf(places.firstOrNull()?.id ?: 0L) }
-    var daysMask by remember { mutableIntStateOf(0b11111) } // Mon-Fri
-    var startH by remember { mutableIntStateOf(9) }
+    var placeId by remember { mutableLongStateOf(0L) }
+    var daysMask by remember { mutableIntStateOf(0b1111111) } // all week — easier to test
+    var startH by remember { mutableIntStateOf(0) }
     var startM by remember { mutableIntStateOf(0) }
-    var endH by remember { mutableIntStateOf(18) }
-    var endM by remember { mutableIntStateOf(0) }
+    var endH by remember { mutableIntStateOf(23) }
+    var endM by remember { mutableIntStateOf(59) }
     var placeMenu by remember { mutableStateOf(false) }
+    var formError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(places) {
+        if (places.isNotEmpty() && places.none { it.id == placeId }) {
+            placeId = places.first().id
+        }
+    }
 
     Column(
         Modifier
@@ -93,7 +104,7 @@ fun ScheduleScreen(
                         label = { Text("Адрес") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(placeMenu) },
                         modifier = Modifier
-                            .menuAnchor()
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
                             .fillMaxWidth(),
                     )
                     ExposedDropdownMenu(expanded = placeMenu, onDismissRequest = { placeMenu = false }) {
@@ -126,22 +137,34 @@ fun ScheduleScreen(
                     TimeField("С", startH, startM, { startH = it }, { startM = it }, Modifier.weight(1f))
                     TimeField("До", endH, endM, { endH = it }, { endM = it }, Modifier.weight(1f))
                 }
+                if (formError != null) {
+                    Text(formError!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
+                }
                 Spacer(Modifier.height(12.dp))
                 Button(
                     onClick = {
-                        if (placeId == 0L) return@Button
-                        onSave(
-                            ScheduleSlotEntity(
-                                placeId = placeId,
-                                daysMask = daysMask,
-                                startMinutes = startH * 60 + startM,
-                                endMinutes = endH * 60 + endM,
-                                enabled = true,
-                            ),
-                        )
+                        val start = startH * 60 + startM
+                        val end = endH * 60 + endM
+                        when {
+                            placeId == 0L -> formError = "Выберите адрес"
+                            daysMask == 0 -> formError = "Выберите хотя бы один день"
+                            start == end -> formError = "Время «с» и «до» не должны совпадать"
+                            else -> {
+                                formError = null
+                                onSave(
+                                    ScheduleSlotEntity(
+                                        placeId = placeId,
+                                        daysMask = daysMask,
+                                        startMinutes = start,
+                                        endMinutes = end,
+                                        enabled = true,
+                                    ),
+                                )
+                            }
+                        }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = River),
+                    colors = ButtonDefaults.buttonColors(containerColor = River),
                 ) {
                     Text("Добавить слот")
                 }
@@ -190,14 +213,20 @@ private fun TimeField(
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(
                 value = "%02d".format(hour),
-                onValueChange = { v -> v.toIntOrNull()?.coerceIn(0, 23)?.let(onHour) },
+                onValueChange = { v ->
+                    val digits = v.filter { it.isDigit() }.take(2)
+                    if (digits.isEmpty()) onHour(0) else digits.toIntOrNull()?.coerceIn(0, 23)?.let(onHour)
+                },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
                 label = { Text("ч") },
             )
             OutlinedTextField(
                 value = "%02d".format(minute),
-                onValueChange = { v -> v.toIntOrNull()?.coerceIn(0, 59)?.let(onMinute) },
+                onValueChange = { v ->
+                    val digits = v.filter { it.isDigit() }.take(2)
+                    if (digits.isEmpty()) onMinute(0) else digits.toIntOrNull()?.coerceIn(0, 59)?.let(onMinute)
+                },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
                 label = { Text("м") },

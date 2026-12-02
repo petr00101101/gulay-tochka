@@ -170,14 +170,6 @@ fun MoreScreen(
                 },
             ) { Text("XposedFakeLocation на GitHub") }
         }
-
-        Section("Важно") {
-            Text(
-                "Вы сами отвечаете за соблюдение правил работодателя и условий сервисов. " +
-                    "Банки и платёжный антифрод — не цель приложения.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
     }
 }
 

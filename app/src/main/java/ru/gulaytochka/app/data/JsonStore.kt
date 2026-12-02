@@ -32,7 +32,18 @@ class JsonStore(context: Context) {
                         regionKey = "msk",
                     ),
                 ),
+                slots = listOf(
+                    ScheduleSlotEntity(
+                        id = 1,
+                        placeId = 1,
+                        daysMask = 0b1111111,
+                        startMinutes = 0,
+                        endMinutes = 23 * 60 + 59,
+                        enabled = true,
+                    ),
+                ),
                 nextPlaceId = 2,
+                nextSlotId = 2,
             )
             runCatching { file.writeText(json.encodeToString(seed)) }
             return seed
