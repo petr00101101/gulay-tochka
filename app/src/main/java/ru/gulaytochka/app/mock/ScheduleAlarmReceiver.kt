@@ -20,9 +20,9 @@ class ScheduleAlarmReceiver : BroadcastReceiver() {
                         FakeGpsService.refresh(context)
                     }
                     when {
-                        snap?.scheduleEnabled == true -> ScheduleAlarms.reschedule(context)
-                        snap?.manualActive == true -> ScheduleAlarms.ensureManualWatchdog(context)
-                        else -> ScheduleAlarms.cancel(context)
+                        snap?.scheduleEnabled == true -> ScheduleAlarms.rescheduleNow(context)
+                        snap?.manualActive == true -> ScheduleAlarms.ensureManualWatchdogNow(context)
+                        else -> ScheduleAlarms.cancelNow(context)
                     }
                 }
             } finally {

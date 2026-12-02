@@ -27,18 +27,18 @@ class TimeChangeReceiver : BroadcastReceiver() {
                     val snap = app.container.prefs.snapshot()
                     when {
                         snap.scheduleEnabled -> {
-                            ScheduleAlarms.reschedule(context)
+                            ScheduleAlarms.rescheduleNow(context)
                             if (FakeGpsService.hasLocationPermission(context)) {
                                 FakeGpsService.refresh(context)
                             }
                         }
                         snap.manualActive -> {
-                            ScheduleAlarms.ensureManualWatchdog(context)
+                            ScheduleAlarms.ensureManualWatchdogNow(context)
                             if (FakeGpsService.hasLocationPermission(context)) {
                                 FakeGpsService.refresh(context)
                             }
                         }
-                        else -> ScheduleAlarms.cancel(context)
+                        else -> ScheduleAlarms.cancelNow(context)
                     }
                 }
             } finally {

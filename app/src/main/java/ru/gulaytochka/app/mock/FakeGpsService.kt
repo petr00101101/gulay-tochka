@@ -72,9 +72,10 @@ class FakeGpsService : Service() {
                     }
                     startLoop()
                 }
+                // Sticky only after FGS is up; system may restart us while spoof is intended
+                return START_STICKY
             }
         }
-        return START_STICKY
     }
 
     private fun enterForeground(text: String): Boolean {

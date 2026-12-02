@@ -32,76 +32,88 @@ object ScheduleAlarms {
         val dayMask: Int,
     )
 
+    /** Fire-and-forget for UI paths. Receivers must use [rescheduleNow]. */
     fun reschedule(context: Context) {
         val appContext = context.applicationContext
-        scope.launch {
-            mutex.withLock {
-                val app = appContext as? GulayApp ?: return@withLock
-                val am = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-                val snap = app.container.prefs.snapshot()
-                val slots = app.container.schedules.enabledWithPlaces()
-
-                if (!snap.scheduleEnabled || slots.isEmpty()) {
-                    cancelAll(appContext, am)
-                    return@withLock
-                }
-
-                cancelAll(appContext, am)
-
-                // Re-check after cancel — user may have disabled schedule mid-flight
-                val snap2 = app.container.prefs.snapshot()
-                if (!snap2.scheduleEnabled) {
-                    return@withLock
-                }
-
-                // Prefer the soonest upcoming boundaries when over the PendingIntent budget
-                collectBoundaries(slots)
-                    .map { boundary ->
-                        boundary to nextOccurrence(boundary.minutes, boundary.dayMask).timeInMillis
-                    }
-                    .sortedBy { it.second }
-                    .take(BOUNDARY_MAX)
-                    .forEachIndexed { index, (_, triggerAt) ->
-                        val pi = PendingIntent.getBroadcast(
-                            appContext,
-                            BOUNDARY_BASE + index,
-                            Intent(appContext, ScheduleAlarmReceiver::class.java),
-                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                        )
-                        setExact(am, triggerAt, pi)
-                    }
-
-                scheduleHourly(appContext, am)
-            }
-        }
+        scope.launch { rescheduleNow(appContext) }
     }
 
     fun cancel(context: Context) {
         val appContext = context.applicationContext
-        scope.launch {
-            mutex.withLock {
-                val am = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-                cancelAll(appContext, am)
-            }
-        }
+        scope.launch { cancelNow(appContext) }
+    }
+
+    fun ensureManualWatchdog(context: Context) {
+        val appContext = context.applicationContext
+        scope.launch { ensureManualWatchdogNow(appContext) }
     }
 
     /**
-     * When only a manual pin is active (schedule off), keep an hourly watchdog so OEM
-     * process death can revive FakeGpsService without opening the app.
+     * Awaitable arming — call from Boot/Alarm/Time receivers inside WakeLock
+     * so Doze cannot freeze work before AlarmManager commits.
      */
-    fun ensureManualWatchdog(context: Context) {
+    suspend fun rescheduleNow(context: Context) = mutex.withLock {
         val appContext = context.applicationContext
-        scope.launch {
-            mutex.withLock {
-                val am = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-                // Drop schedule boundaries; keep/recreate hourly only
-                for (i in 0 until BOUNDARY_MAX) {
-                    cancelCode(appContext, am, BOUNDARY_BASE + i)
-                }
-                scheduleHourly(appContext, am)
-            }
+        val app = appContext as? GulayApp ?: return@withLock
+        val am = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val snap = app.container.prefs.snapshot()
+        val slots = app.container.schedules.enabledWithPlaces()
+
+        if (!snap.scheduleEnabled) {
+            cancelAll(appContext, am)
+            return@withLock
         }
+
+        // Schedule ON but no enabled slots: keep hourly so OEM kill can revive FGS
+        if (slots.isEmpty()) {
+            cancelBoundaries(appContext, am)
+            scheduleHourly(appContext, am)
+            Log.i(TAG, "schedule on, no slots — hourly watchdog only")
+            return@withLock
+        }
+
+        cancelAll(appContext, am)
+
+        val snap2 = app.container.prefs.snapshot()
+        if (!snap2.scheduleEnabled) {
+            return@withLock
+        }
+
+        val timed = collectBoundaries(slots)
+            .map { boundary ->
+                boundary to nextOccurrence(boundary.minutes, boundary.dayMask).timeInMillis
+            }
+            .sortedBy { it.second }
+
+        if (timed.size > BOUNDARY_MAX) {
+            Log.w(TAG, "Boundary count ${timed.size} > $BOUNDARY_MAX — keeping nearest only")
+        }
+
+        timed.take(BOUNDARY_MAX)
+            .forEachIndexed { index, (_, triggerAt) ->
+                val pi = PendingIntent.getBroadcast(
+                    appContext,
+                    BOUNDARY_BASE + index,
+                    Intent(appContext, ScheduleAlarmReceiver::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                setExact(am, triggerAt, pi)
+            }
+
+        scheduleHourly(appContext, am)
+    }
+
+    suspend fun cancelNow(context: Context) = mutex.withLock {
+        val appContext = context.applicationContext
+        val am = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        cancelAll(appContext, am)
+    }
+
+    suspend fun ensureManualWatchdogNow(context: Context) = mutex.withLock {
+        val appContext = context.applicationContext
+        val am = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        cancelBoundaries(appContext, am)
+        scheduleHourly(appContext, am)
     }
 
     private fun scheduleHourly(context: Context, am: AlarmManager) {
@@ -147,10 +159,14 @@ object ScheduleAlarms {
         return out.map { Boundary(it.first, it.second) }
     }
 
-    private fun cancelAll(context: Context, am: AlarmManager) {
+    private fun cancelBoundaries(context: Context, am: AlarmManager) {
         for (i in 0 until BOUNDARY_MAX) {
             cancelCode(context, am, BOUNDARY_BASE + i)
         }
+    }
+
+    private fun cancelAll(context: Context, am: AlarmManager) {
+        cancelBoundaries(context, am)
         cancelCode(context, am, HOURLY_CODE)
     }
 

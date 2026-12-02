@@ -20,14 +20,14 @@ class BootReceiver : BroadcastReceiver() {
                     val snap = app.container.prefs.snapshot()
                     if (snap.scheduleEnabled || snap.manualActive) {
                         when {
-                            snap.scheduleEnabled -> ScheduleAlarms.reschedule(context)
-                            snap.manualActive -> ScheduleAlarms.ensureManualWatchdog(context)
+                            snap.scheduleEnabled -> ScheduleAlarms.rescheduleNow(context)
+                            snap.manualActive -> ScheduleAlarms.ensureManualWatchdogNow(context)
                         }
                         if (FakeGpsService.hasLocationPermission(context)) {
                             FakeGpsService.start(context)
                         }
                     } else {
-                        ScheduleAlarms.cancel(context)
+                        ScheduleAlarms.cancelNow(context)
                     }
                 }
             } finally {

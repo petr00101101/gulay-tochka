@@ -60,16 +60,20 @@ class MainActivity : ComponentActivity() {
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
-        // Only location counts — notification-only grant must not look like success
-        val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+        val hasLoc = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             result[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
             FakeGpsService.hasLocationPermission(this)
-        vm.statusMessage.value = if (granted) {
-            "Геолокация выдана. В параметрах разработчика выберите «Гуляй, точка!» для фиктивных местоположений."
+        val hasNotif = if (Build.VERSION.SDK_INT >= 33) {
+            result[Manifest.permission.POST_NOTIFICATIONS] == true ||
+                ContextCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED
         } else {
-            "Без геолокации подмена не запустится"
+            true
         }
         locationGranted.value = FakeGpsService.hasLocationPermission(this)
+        vm.onPermissionsResult(hasLoc, hasNotif)
     }
 
     private val locationGranted = mutableStateOf(false)
@@ -257,8 +261,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         locationGranted.value = FakeGpsService.hasLocationPermission(this)
-        vm.refreshSetupHints()
-        vm.onAppResumed()
+        vm.onActivityResumed()
     }
 
     private fun requestNeededPermissions() {

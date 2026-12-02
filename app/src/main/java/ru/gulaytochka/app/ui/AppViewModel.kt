@@ -92,14 +92,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { rebuildToday() }
     }
 
-    /** Resume: re-arm alarms, refresh mock, update soft/hard setup hints. */
-    fun onAppResumed() {
+    /**
+     * Single entry from Activity.onResume: hints + alarms + FGS + one UI rebuild.
+     * Prefer this over calling refreshSetupHints + onAppResumed separately.
+     */
+    fun onActivityResumed() {
         viewModelScope.launch {
             val app = getApplication<Application>()
             val snap = container.prefs.snapshot()
             when {
-                snap.scheduleEnabled -> ScheduleAlarms.reschedule(app)
-                snap.manualActive -> ScheduleAlarms.ensureManualWatchdog(app)
+                snap.scheduleEnabled -> ScheduleAlarms.rescheduleNow(app)
+                snap.manualActive -> ScheduleAlarms.ensureManualWatchdogNow(app)
             }
             if (snap.scheduleEnabled || snap.manualActive) {
                 FakeGpsService.refresh(app)
@@ -108,6 +111,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             applySetupHints(snap.scheduleEnabled)
         }
     }
+
+    /** @deprecated use [onActivityResumed] */
+    fun onAppResumed() = onActivityResumed()
 
     private suspend fun rebuildToday() {
         val app = getApplication<Application>()
@@ -153,6 +159,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun onPermissionsResult(hasLocation: Boolean, hasNotifications: Boolean) {
+        locationGrantedHint(hasLocation, hasNotifications)
+        refreshSetupHints()
+    }
+
+    private fun locationGrantedHint(hasLocation: Boolean, hasNotifications: Boolean) {
+        statusMessage.value = when {
+            hasLocation && hasNotifications ->
+                "Геолокация выдана. В параметрах разработчика выберите «Гуляй, точка!» для фиктивных местоположений."
+            hasLocation ->
+                "Геолокация есть — выдайте уведомления, иначе сервис подмены может не удержаться"
+            else ->
+                "Без геолокации подмена не запустится"
+        }
+    }
+
     private fun applySetupHints(scheduleEnabled: Boolean) {
         val app = getApplication<Application>()
         val blocker = MockStatus.readinessMessage(app)
@@ -190,18 +212,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (enabled) {
                 container.prefs.clearManualPin()
                 container.prefs.setScheduleEnabled(true)
-                ScheduleAlarms.reschedule(app)
+                ScheduleAlarms.rescheduleNow(app)
                 val started = FakeGpsService.start(app)
                 if (!started) {
                     container.prefs.setScheduleEnabled(false)
-                    ScheduleAlarms.cancel(app)
+                    ScheduleAlarms.cancelNow(app)
                     statusMessage.value = "Не удалось запустить сервис подмены — расписание не включено"
                     rebuildToday()
                     return@launch
                 }
-                val active = ScheduleEvaluator.pickActive(container.schedules.enabledWithPlaces())
+                val withPlaces = container.schedules.enabledWithPlaces()
+                val active = ScheduleEvaluator.pickActive(withPlaces)
                 val soft = MockStatus.softSetupHints(app, scheduleEnabled = true)
                 statusMessage.value = when {
+                    withPlaces.isEmpty() ->
+                        "Расписание включено, но нет активных слотов — добавьте на вкладке «Расписание»"
                     active == null && soft != null ->
                         "Расписание включено — сейчас нет активного слота. $soft"
                     active == null -> "Расписание включено — сейчас нет активного слота"
@@ -212,9 +237,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 container.prefs.setScheduleEnabled(false)
                 val snap = container.prefs.snapshot()
                 if (snap.manualActive) {
-                    ScheduleAlarms.ensureManualWatchdog(app)
+                    ScheduleAlarms.ensureManualWatchdogNow(app)
                 } else {
-                    ScheduleAlarms.cancel(app)
+                    ScheduleAlarms.cancelNow(app)
                     FakeGpsService.stop(app)
                 }
                 statusMessage.value = null
@@ -247,7 +272,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             if (!scheduleOn) {
-                ScheduleAlarms.ensureManualWatchdog(app)
+                ScheduleAlarms.ensureManualWatchdogNow(app)
             }
             val soft = MockStatus.mockAppHint(app)
             statusMessage.value = buildString {
@@ -268,11 +293,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             container.prefs.clearManualPin()
             val snap = container.prefs.snapshot()
             if (!snap.scheduleEnabled) {
-                ScheduleAlarms.cancel(app)
+                ScheduleAlarms.cancelNow(app)
                 FakeGpsService.stop(app)
                 statusMessage.value = null
             } else {
-                ScheduleAlarms.reschedule(app)
+                ScheduleAlarms.rescheduleNow(app)
                 FakeGpsService.refresh(app)
                 statusMessage.value = "Ручная точка сброшена — снова по расписанию"
             }
