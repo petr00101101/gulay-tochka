@@ -175,6 +175,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         locationGranted.value = FakeGpsService.hasLocationPermission(this)
+        vm.refreshSetupHints()
     }
 
     private fun requestNeededPermissions() {

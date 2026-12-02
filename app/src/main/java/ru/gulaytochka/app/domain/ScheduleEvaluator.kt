@@ -69,11 +69,12 @@ object ScheduleEvaluator {
 
     private fun inRange(now: Int, start: Int, end: Int): Boolean {
         if (start == end) return false
+        // Inclusive end so 00:00–23:59 covers the whole day including 23:59
         return if (start < end) {
-            now in start until end
+            now in start..end
         } else {
-            // overnight
-            now >= start || now < end
+            // overnight, e.g. 22:00–06:00
+            now >= start || now <= end
         }
     }
 

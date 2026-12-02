@@ -109,7 +109,9 @@ class FakeGpsService : Service() {
                     if (failStreak >= 5) {
                         // Stop hammering a broken emulator/provider setup
                         updateNotification("Подмена остановлена — настройте mock app")
-                        break
+                        delay(400)
+                        stopEverything()
+                        return@launch
                     }
                     delay(3_000)
                 }

@@ -39,18 +39,22 @@ class NominatimClient(
             .addQueryParameter("bounded", "1")
             .build()
         val body = execute(url.toString()) ?: return@withContext emptyList()
-        val arr = JSONArray(body)
-        buildList {
-            for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                add(
-                    GeoHit(
-                        displayName = o.optString("display_name"),
-                        lat = o.getString("lat").toDouble(),
-                        lng = o.getString("lon").toDouble(),
-                    ),
-                )
+        return@withContext try {
+            val arr = JSONArray(body)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        GeoHit(
+                            displayName = o.optString("display_name"),
+                            lat = o.getString("lat").toDouble(),
+                            lng = o.getString("lon").toDouble(),
+                        ),
+                    )
+                }
             }
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 
@@ -62,19 +66,29 @@ class NominatimClient(
             .addQueryParameter("accept-language", "ru")
             .build()
         val body = execute(url.toString()) ?: return@withContext null
-        val o = JSONObject(body)
-        val name = o.optString("display_name").ifBlank { return@withContext null }
-        GeoHit(name, lat, lng)
+        try {
+            val o = JSONObject(body)
+            val name = o.optString("display_name").ifBlank { return@withContext null }
+            GeoHit(name, lat, lng)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun execute(url: String): String? {
-        val req = Request.Builder()
-            .url(url)
-            .header("User-Agent", "GulayTochka/1.0 (ru.gulaytochka.app; personal use)")
-            .build()
-        client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return null
-            return resp.body?.string()
+        return try {
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", "GulayTochka/1.0 (Android; ru.gulaytochka.app)")
+                .header("Accept", "application/json")
+                .header("Accept-Language", "ru")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                resp.body?.string()
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 }

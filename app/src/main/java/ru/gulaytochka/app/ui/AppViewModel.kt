@@ -22,6 +22,7 @@ import ru.gulaytochka.app.geo.GeoHit
 import ru.gulaytochka.app.geo.Region
 import ru.gulaytochka.app.mock.FakeGpsService
 import ru.gulaytochka.app.mock.ScheduleAlarms
+import ru.gulaytochka.app.util.MockStatus
 
 data class TodayUi(
     val scheduleEnabled: Boolean = false,
@@ -97,25 +98,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    fun refreshSetupHints() {
+        // Only surface blockers; do not wipe operational success messages
+        MockStatus.readinessMessage(getApplication())?.let { statusMessage.value = it }
+    }
+
     fun setScheduleEnabled(enabled: Boolean) {
         viewModelScope.launch {
-            if (enabled && !FakeGpsService.hasLocationPermission(getApplication())) {
-                statusMessage.value = "Сначала выдайте разрешение геолокации"
-                return@launch
+            val app = getApplication<Application>()
+            if (enabled) {
+                MockStatus.readinessMessage(app)?.let {
+                    statusMessage.value = it
+                    return@launch
+                }
             }
             container.prefs.setScheduleEnabled(enabled)
             if (enabled) {
                 container.prefs.clearManualPin()
-                ScheduleAlarms.reschedule(getApplication())
-                val started = FakeGpsService.start(getApplication())
-                statusMessage.value = if (started) {
-                    "Расписание включено. Если нет точки — добавьте слот на сейчас и выберите mock app."
-                } else {
-                    "Не удалось запустить сервис. Проверьте геолокацию."
+                ScheduleAlarms.reschedule(app)
+                val started = FakeGpsService.start(app)
+                val active = ScheduleEvaluator.pickActive(container.schedules.enabledWithPlaces())
+                statusMessage.value = when {
+                    !started -> "Не удалось запустить сервис"
+                    active == null -> "Расписание вкл, но сейчас нет активного слота — добавьте слот на сегодня"
+                    else -> "Активно: ${active.label}"
                 }
             } else {
                 val snap = container.prefs.snapshot()
-                if (!snap.manualActive) FakeGpsService.stop(getApplication())
+                if (!snap.manualActive) FakeGpsService.stop(app)
                 statusMessage.value = null
             }
             rebuildToday()
@@ -124,8 +134,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun pinPlaceNow(place: PlaceEntity) {
         viewModelScope.launch {
-            if (!FakeGpsService.hasLocationPermission(getApplication())) {
-                statusMessage.value = "Сначала выдайте разрешение геолокации"
+            val app = getApplication<Application>()
+            MockStatus.readinessMessage(app)?.let {
+                statusMessage.value = it
                 return@launch
             }
             container.prefs.setScheduleEnabled(false)
@@ -136,11 +147,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 lng = place.lng,
                 label = place.name.ifBlank { place.address },
             )
-            val started = FakeGpsService.start(getApplication())
+            val started = FakeGpsService.start(app)
             statusMessage.value = if (started) {
-                "Ручная точка: ${place.name}. В Developer options выберите это приложение как mock."
+                "Ручная точка: ${place.name}"
             } else {
-                "Не удалось запустить подмену — нужны права геолокации."
+                "Не удалось запустить подмену"
             }
             rebuildToday()
         }
@@ -192,6 +203,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             container.schedules.delete(id)
             ScheduleAlarms.reschedule(getApplication())
+            FakeGpsService.refresh(getApplication())
             rebuildToday()
         }
     }

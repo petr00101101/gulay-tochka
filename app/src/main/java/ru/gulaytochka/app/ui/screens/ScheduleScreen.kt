@@ -1,7 +1,9 @@
 package ru.gulaytochka.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -17,14 +19,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,7 +46,7 @@ import ru.gulaytochka.app.ui.theme.Surface
 
 private val dayLabels = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ScheduleScreen(
     slots: List<ScheduleSlotEntity>,
@@ -95,19 +95,29 @@ fun ScheduleScreen(
             if (places.isEmpty()) {
                 Text("Сначала добавьте адрес во вкладке «Адреса»")
             } else {
-                ExposedDropdownMenuBox(expanded = placeMenu, onExpandedChange = { placeMenu = it }) {
+                Box {
                     val selected = places.find { it.id == placeId }
                     OutlinedTextField(
                         value = selected?.name ?: "Адрес",
                         onValueChange = {},
                         readOnly = true,
                         label = { Text("Адрес") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(placeMenu) },
                         modifier = Modifier
-                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                            .fillMaxWidth(),
+                            .fillMaxWidth()
+                            .clickable { placeMenu = true },
+                        enabled = false,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                            disabledBorderColor = MaterialTheme.colorScheme.outline,
+                            disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
                     )
-                    ExposedDropdownMenu(expanded = placeMenu, onDismissRequest = { placeMenu = false }) {
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .clickable { placeMenu = true },
+                    )
+                    DropdownMenu(expanded = placeMenu, onDismissRequest = { placeMenu = false }) {
                         places.forEach { p ->
                             DropdownMenuItem(
                                 text = { Text(p.name) },

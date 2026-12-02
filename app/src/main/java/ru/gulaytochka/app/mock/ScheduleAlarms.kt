@@ -9,47 +9,77 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import ru.gulaytochka.app.GulayApp
-import ru.gulaytochka.app.domain.ScheduleEvaluator
 import java.util.Calendar
 
 object ScheduleAlarms {
+    private const val BOUNDARY_BASE = 1000
+    private const val BOUNDARY_MAX = 64
+    private const val HOURLY_CODE = 999
+
     fun reschedule(context: Context) {
         CoroutineScope(Dispatchers.IO).launch {
             val app = context.applicationContext as? GulayApp ?: return@launch
             val slots = app.container.schedules.enabledWithPlaces()
             val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val boundaries = slots.flatMap { listOf(it.slot.startMinutes, it.slot.endMinutes) }.distinct()
+
+            cancelAll(context, am)
+
+            val boundaries = slots
+                .flatMap { listOf(it.slot.startMinutes, it.slot.endMinutes) }
+                .distinct()
+                .take(BOUNDARY_MAX)
+
             boundaries.forEachIndexed { index, minutes ->
                 val cal = nextOccurrence(minutes)
                 val pi = PendingIntent.getBroadcast(
                     context,
-                    1000 + index,
+                    BOUNDARY_BASE + index,
                     Intent(context, ScheduleAlarmReceiver::class.java),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
-                } else {
-                    am.setExact(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
-                }
+                setExact(am, cal.timeInMillis, pi)
             }
-            // Also tick every hour as safety net
+
+            // Hourly safety net
             val hourly = Calendar.getInstance().apply {
                 add(Calendar.HOUR_OF_DAY, 1)
                 set(Calendar.MINUTE, 0)
                 set(Calendar.SECOND, 5)
+                set(Calendar.MILLISECOND, 0)
             }
             val hourlyPi = PendingIntent.getBroadcast(
                 context,
-                999,
+                HOURLY_CODE,
                 Intent(context, ScheduleAlarmReceiver::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, hourly.timeInMillis, hourlyPi)
-            } else {
-                am.setExact(AlarmManager.RTC_WAKEUP, hourly.timeInMillis, hourlyPi)
-            }
+            setExact(am, hourly.timeInMillis, hourlyPi)
+        }
+    }
+
+    private fun cancelAll(context: Context, am: AlarmManager) {
+        for (i in 0 until BOUNDARY_MAX) {
+            cancelCode(context, am, BOUNDARY_BASE + i)
+        }
+        cancelCode(context, am, HOURLY_CODE)
+    }
+
+    private fun cancelCode(context: Context, am: AlarmManager, code: Int) {
+        val pi = PendingIntent.getBroadcast(
+            context,
+            code,
+            Intent(context, ScheduleAlarmReceiver::class.java),
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+        ) ?: return
+        am.cancel(pi)
+        pi.cancel()
+    }
+
+    private fun setExact(am: AlarmManager, triggerAt: Long, pi: PendingIntent) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+        } else {
+            am.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pi)
         }
     }
 
@@ -61,7 +91,7 @@ object ScheduleAlarms {
             set(Calendar.SECOND, 1)
             set(Calendar.MILLISECOND, 0)
         }
-        if (target.before(now) || ScheduleEvaluator.nowMinutes(now) >= minutesOfDay) {
+        if (!target.after(now)) {
             target.add(Calendar.DAY_OF_YEAR, 1)
         }
         return target

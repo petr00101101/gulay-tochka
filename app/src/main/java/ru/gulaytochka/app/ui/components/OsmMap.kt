@@ -27,11 +27,14 @@ fun OsmMap(
     onMapClick: (Double, Double) -> Unit,
 ) {
     val context = LocalContext.current
+    val clickHandler = remember { ClickHolder(onMapClick) }
+    clickHandler.onClick = onMapClick
+    val lastPin = remember { DoubleArray(2) { Double.NaN } }
+
     val mapView = remember {
         MapView(context).apply {
             setTileSource(TileSourceFactory.MAPNIK)
             setMultiTouchControls(true)
-            // SOFTWARE layer is much more stable on API 35+ emulators than OpenGL
             setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             setBackgroundColor(Color.rgb(231, 237, 242))
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
@@ -41,6 +44,19 @@ fun OsmMap(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
             )
+            val receiver = object : MapEventsReceiver {
+                override fun singleTapConfirmedHelper(p: GeoPoint): Boolean {
+                    clickHandler.onClick(p.latitude, p.longitude)
+                    return true
+                }
+
+                override fun longPressHelper(p: GeoPoint): Boolean {
+                    clickHandler.onClick(p.latitude, p.longitude)
+                    return true
+                }
+            }
+            overlays.add(0, MapEventsOverlay(receiver))
+            controller.setCenter(GeoPoint(centerLat, centerLng))
         }
     }
 
@@ -59,22 +75,7 @@ fun OsmMap(
         factory = { mapView },
         update = { map ->
             try {
-                map.overlays.removeAll { it is MapEventsOverlay || it is Marker }
-                val receiver = object : MapEventsReceiver {
-                    override fun singleTapConfirmedHelper(p: GeoPoint): Boolean {
-                        onMapClick(p.latitude, p.longitude)
-                        return true
-                    }
-
-                    override fun longPressHelper(p: GeoPoint): Boolean {
-                        onMapClick(p.latitude, p.longitude)
-                        return true
-                    }
-                }
-                map.overlays.add(0, MapEventsOverlay(receiver))
-                val showLat = pinLat ?: centerLat
-                val showLng = pinLng ?: centerLng
-                map.controller.setCenter(GeoPoint(showLat, showLng))
+                map.overlays.removeAll { it is Marker }
                 if (pinLat != null && pinLng != null) {
                     val marker = Marker(map).apply {
                         position = GeoPoint(pinLat, pinLng)
@@ -82,11 +83,22 @@ fun OsmMap(
                         title = "Точка"
                     }
                     map.overlays.add(marker)
+                    val moved = lastPin[0] != pinLat || lastPin[1] != pinLng
+                    if (moved) {
+                        map.controller.animateTo(GeoPoint(pinLat, pinLng))
+                        lastPin[0] = pinLat
+                        lastPin[1] = pinLng
+                    }
+                } else {
+                    lastPin[0] = Double.NaN
+                    lastPin[1] = Double.NaN
+                    map.controller.setCenter(GeoPoint(centerLat, centerLng))
                 }
                 map.invalidate()
             } catch (_: Exception) {
-                // Swallow map update glitches on broken emulator GPU
             }
         },
     )
 }
+
+private class ClickHolder(var onClick: (Double, Double) -> Unit)

@@ -64,10 +64,6 @@ fun PlaceEditorScreen(
     LaunchedEffect(reverseLabel) {
         if (!reverseLabel.isNullOrBlank()) address = reverseLabel
     }
-    LaunchedEffect(region) {
-        lat = region.centerLat
-        lng = region.centerLng
-    }
 
     Column(
         Modifier
@@ -84,7 +80,12 @@ fun PlaceEditorScreen(
             Region.entries.forEach { r ->
                 FilterChip(
                     selected = region == r,
-                    onClick = { region = r },
+                    onClick = {
+                        region = r
+                        // Move map to region center only when chip is tapped
+                        lat = r.centerLat
+                        lng = r.centerLng
+                    },
                     label = { Text(r.title) },
                 )
             }

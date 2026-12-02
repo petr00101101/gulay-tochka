@@ -83,6 +83,7 @@ fun TodayScreen(
             Text(
                 text = when {
                     ui.active != null -> "Сейчас: ${ui.active.label}"
+                    ui.scheduleEnabled -> "Ждём активный слот"
                     else -> "Подмена выключена"
                 },
                 style = MaterialTheme.typography.headlineMedium,
