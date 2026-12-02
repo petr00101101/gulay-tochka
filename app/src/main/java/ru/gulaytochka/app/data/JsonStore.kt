@@ -134,8 +134,9 @@ class JsonStore(context: Context) {
 
     suspend fun getPlace(id: Long): PlaceEntity? = _data.value.places.find { it.id == id }
 
-    /** @return saved id, or -1 if persist failed */
+    /** @return saved id, or -1 if persist failed / id missing */
     suspend fun savePlace(place: PlaceEntity): Long {
+        if (place.id != 0L && _data.value.places.none { it.id == place.id }) return -1L
         var newId = place.id
         val ok = mutate { data ->
             if (place.id == 0L) {
@@ -172,8 +173,9 @@ class JsonStore(context: Context) {
             }
     }
 
-    /** @return saved id, or -1 if persist failed */
+    /** @return saved id, or -1 if persist failed / id missing */
     suspend fun saveSlot(slot: ScheduleSlotEntity): Long {
+        if (slot.id != 0L && _data.value.slots.none { it.id == slot.id }) return -1L
         var newId = slot.id
         val ok = mutate { data ->
             if (slot.id == 0L) {

@@ -40,6 +40,7 @@ data class TodayUi(
     val slots: List<ScheduleSlotEntity> = emptyList(),
     val needsExactAlarms: Boolean = false,
     val needsBatteryOpt: Boolean = false,
+    val needsNotifications: Boolean = false,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -165,6 +166,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             needsExactAlarms = prefs.scheduleEnabled && !MockStatus.canExactAlarms(app),
             needsBatteryOpt = (prefs.scheduleEnabled || prefs.manualActive) &&
                 MockStatus.needsBatteryOpt(app),
+            needsNotifications = (prefs.scheduleEnabled || prefs.manualActive) &&
+                !MockStatus.hasNotifications(app),
         )
     }
 

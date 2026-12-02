@@ -97,11 +97,26 @@ fun ScheduleScreen(
         formError = null
     }
 
-    LaunchedEffect(places) {
-        if (places.isNotEmpty() && places.none { it.id == placeId }) {
-            placeId = places.first().id
+    LaunchedEffect(slots) {
+        if (editingId != 0L && slots.none { it.id == editingId }) {
+            resetForm(places.firstOrNull()?.id ?: 0L)
+            formError = "Слот удалён — форма сброшена"
         }
-        if (places.isEmpty()) placeId = 0L
+    }
+
+    LaunchedEffect(places) {
+        if (places.isEmpty()) {
+            placeId = 0L
+            if (editingId != 0L) {
+                resetForm(0L)
+                formError = "Адрес удалён — форма сброшена"
+            }
+            return@LaunchedEffect
+        }
+        if (placeId != 0L && places.none { it.id == placeId }) {
+            placeId = 0L
+            formError = "Выберите адрес — предыдущий удалён"
+        }
     }
 
     Column(
@@ -284,6 +299,13 @@ fun ScheduleScreen(
                         place?.name ?: "Адрес #${slot.placeId}",
                         style = MaterialTheme.typography.titleMedium,
                     )
+                    if (place == null) {
+                        Text(
+                            "Адрес не найден — слот не участвует в подмене, удалите или исправьте",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     Text(
                         dayLabels.filterIndexed { i, _ -> (slot.daysMask shr i) and 1 == 1 }
                             .joinToString(" · "),

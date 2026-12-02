@@ -133,6 +133,18 @@ fun TodayScreen(
                 Text("Выдать геолокацию", style = MaterialTheme.typography.titleMedium)
             }
             Spacer(Modifier.height(8.dp))
+        } else if (ui.needsNotifications) {
+            Button(
+                onClick = onRequestPermission,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Signal, contentColor = Ink),
+            ) {
+                Text("Выдать уведомления", style = MaterialTheme.typography.titleMedium)
+            }
+            Spacer(Modifier.height(8.dp))
         }
         if (ui.needsExactAlarms) {
             Button(
