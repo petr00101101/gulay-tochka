@@ -252,6 +252,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         locationGranted.value = FakeGpsService.hasLocationPermission(this)
         vm.refreshSetupHints()
+        vm.onAppResumed()
     }
 
     private fun requestNeededPermissions() {

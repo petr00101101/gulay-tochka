@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,6 +18,7 @@ import ru.gulaytochka.app.domain.ScheduleEvaluator
 import java.util.Calendar
 
 object ScheduleAlarms {
+    private const val TAG = "ScheduleAlarms"
     private const val BOUNDARY_BASE = 1000
     private const val BOUNDARY_MAX = 96
     private const val HOURLY_CODE = 999
@@ -52,17 +54,21 @@ object ScheduleAlarms {
                     return@withLock
                 }
 
+                // Prefer the soonest upcoming boundaries when over the PendingIntent budget
                 collectBoundaries(slots)
+                    .map { boundary ->
+                        boundary to nextOccurrence(boundary.minutes, boundary.dayMask).timeInMillis
+                    }
+                    .sortedBy { it.second }
                     .take(BOUNDARY_MAX)
-                    .forEachIndexed { index, boundary ->
-                        val cal = nextOccurrence(boundary.minutes, boundary.dayMask)
+                    .forEachIndexed { index, (_, triggerAt) ->
                         val pi = PendingIntent.getBroadcast(
                             appContext,
                             BOUNDARY_BASE + index,
                             Intent(appContext, ScheduleAlarmReceiver::class.java),
                             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                         )
-                        setExact(am, cal.timeInMillis, pi)
+                        setExact(am, triggerAt, pi)
                     }
 
                 val hourly = Calendar.getInstance().apply {
@@ -149,13 +155,25 @@ object ScheduleAlarms {
             } else {
                 am.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pi)
             }
-        } catch (_: SecurityException) {
+        } catch (se: SecurityException) {
+            Log.w(TAG, "exact alarm SecurityException — falling back", se)
             try {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
-            } catch (_: Exception) {
-                am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            } catch (e: Exception) {
+                Log.w(TAG, "setAndAllowWhileIdle failed — using set()", e)
+                try {
+                    am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+                } catch (e2: Exception) {
+                    Log.e(TAG, "Failed to schedule alarm at $triggerAt", e2)
+                }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to schedule alarm at $triggerAt", e)
+            try {
+                am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            } catch (e2: Exception) {
+                Log.e(TAG, "Final alarm fallback failed", e2)
+            }
         }
     }
 

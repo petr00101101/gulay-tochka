@@ -68,8 +68,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             while (isActive) {
-                delay(30_000)
+                delay(15_000)
                 rebuildToday()
+            }
+        }
+    }
+
+    fun refreshNow() {
+        viewModelScope.launch { rebuildToday() }
+    }
+
+    /** Resume: refresh UI and re-arm mock only if schedule/manual is active. */
+    fun onAppResumed() {
+        viewModelScope.launch {
+            rebuildToday()
+            val snap = container.prefs.snapshot()
+            if (snap.scheduleEnabled || snap.manualActive) {
+                FakeGpsService.refresh(getApplication())
             }
         }
     }
@@ -158,9 +173,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 statusMessage.value = it
                 return@launch
             }
-            val prevSchedule = container.prefs.snapshot().scheduleEnabled
-            container.prefs.setScheduleEnabled(false)
-            ScheduleAlarms.cancel(app)
+            // Manual pin overrides schedule in resolveTarget — keep scheduleEnabled + alarms
+            val scheduleOn = container.prefs.snapshot().scheduleEnabled
             container.prefs.setManualPin(
                 active = true,
                 placeId = place.id,
@@ -171,15 +185,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val started = FakeGpsService.start(app)
             if (!started) {
                 container.prefs.clearManualPin()
-                if (prevSchedule) {
-                    container.prefs.setScheduleEnabled(true)
-                    ScheduleAlarms.reschedule(app)
-                }
                 statusMessage.value = "Не удалось запустить подмену"
                 rebuildToday()
                 return@launch
             }
-            statusMessage.value = "Ручная точка: ${place.name}"
+            statusMessage.value = if (scheduleOn) {
+                "Ручная точка: ${place.name} (расписание на паузе до сброса)"
+            } else {
+                "Ручная точка: ${place.name}"
+            }
             rebuildToday()
         }
     }
@@ -189,8 +203,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val app = getApplication<Application>()
             container.prefs.clearManualPin()
             val snap = container.prefs.snapshot()
-            if (!snap.scheduleEnabled) FakeGpsService.stop(app)
-            else FakeGpsService.refresh(app)
+            if (!snap.scheduleEnabled) {
+                FakeGpsService.stop(app)
+                statusMessage.value = null
+            } else {
+                FakeGpsService.refresh(app)
+                statusMessage.value = "Ручная точка сброшена — снова по расписанию"
+            }
             rebuildToday()
         }
     }

@@ -60,15 +60,41 @@ fun ScheduleScreen(
     onSave: (ScheduleSlotEntity) -> Unit,
     onDelete: (Long) -> Unit,
 ) {
+    var editingId by remember { mutableLongStateOf(0L) }
     var placeId by remember { mutableLongStateOf(0L) }
     var daysMask by remember { mutableIntStateOf(DAY_MASK_ALL) }
     var startH by remember { mutableIntStateOf(0) }
     var startM by remember { mutableIntStateOf(0) }
     var endH by remember { mutableIntStateOf(23) }
     var endM by remember { mutableIntStateOf(59) }
+    var enabled by remember { mutableStateOf(true) }
     var placeMenu by remember { mutableStateOf(false) }
     var formError by remember { mutableStateOf<String?>(null) }
     var pendingDeleteId by remember { mutableStateOf<Long?>(null) }
+
+    fun resetForm(defaultPlaceId: Long) {
+        editingId = 0L
+        placeId = defaultPlaceId
+        daysMask = DAY_MASK_ALL
+        startH = 0
+        startM = 0
+        endH = 23
+        endM = 59
+        enabled = true
+        formError = null
+    }
+
+    fun loadSlot(slot: ScheduleSlotEntity) {
+        editingId = slot.id
+        placeId = slot.placeId
+        daysMask = slot.daysMask
+        startH = slot.startMinutes / 60
+        startM = slot.startMinutes % 60
+        endH = slot.endMinutes / 60
+        endM = slot.endMinutes % 60
+        enabled = slot.enabled
+        formError = null
+    }
 
     LaunchedEffect(places) {
         if (places.isNotEmpty() && places.none { it.id == placeId }) {
@@ -89,7 +115,7 @@ fun ScheduleScreen(
             modifier = Modifier.padding(horizontal = 20.dp),
         )
         Text(
-            "Несколько слотов в день. При пересечении действует тот, что начинается позже.",
+            "Нажмите слот, чтобы изменить. При пересечении действует тот, что начинается позже.",
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
         )
@@ -109,6 +135,11 @@ fun ScheduleScreen(
                     if (places.isEmpty()) {
                         Text("Сначала добавьте адрес на вкладке «Адреса»")
                     } else {
+                        Text(
+                            if (editingId == 0L) "Новый слот" else "Редактирование слота",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Spacer(Modifier.height(8.dp))
                         Box {
                             val selected = places.find { it.id == placeId }
                             OutlinedTextField(
@@ -186,20 +217,28 @@ fun ScheduleScreen(
                                         formError = null
                                         onSave(
                                             ScheduleSlotEntity(
+                                                id = editingId,
                                                 placeId = placeId,
                                                 daysMask = daysMask,
                                                 startMinutes = start,
                                                 endMinutes = end,
-                                                enabled = true,
+                                                enabled = enabled,
                                             ),
                                         )
+                                        resetForm(placeId)
                                     }
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.buttonColors(containerColor = River),
                         ) {
-                            Text("Добавить слот")
+                            Text(if (editingId == 0L) "Добавить слот" else "Сохранить слот")
+                        }
+                        if (editingId != 0L) {
+                            TextButton(
+                                onClick = { resetForm(places.firstOrNull()?.id ?: 0L) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Отмена редактирования") }
                         }
                     }
                 }
@@ -207,10 +246,15 @@ fun ScheduleScreen(
 
             items(slots, key = { it.id }) { slot ->
                 val place = places.find { it.id == slot.placeId }
+                val selected = slot.id == editingId
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .background(Surface, RoundedCornerShape(16.dp))
+                        .background(
+                            if (selected) River.copy(alpha = 0.12f) else Surface,
+                            RoundedCornerShape(16.dp),
+                        )
+                        .clickable { loadSlot(slot) }
                         .padding(14.dp),
                 ) {
                     Row(
@@ -260,6 +304,9 @@ fun ScheduleScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        if (editingId == id) {
+                            resetForm(places.firstOrNull()?.id ?: 0L)
+                        }
                         onDelete(id)
                         pendingDeleteId = null
                     },

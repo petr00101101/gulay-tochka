@@ -27,15 +27,24 @@ class FakeGpsEngine(context: Context) {
 
     private var ready = false
     private var denied = false
+    /** After SecurityException, allow retry so fixing mock-app in Dev Options can recover mid-loop. */
+    private var deniedUntilMs = 0L
     private var tick = 0
 
     @SuppressLint("WrongConstant")
     @Synchronized
     fun ensureProviders(): Boolean {
-        if (denied) return false
+        val now = System.currentTimeMillis()
+        if (denied && now < deniedUntilMs) return false
+        if (denied) {
+            // Cooldown elapsed — try again (user may have selected mock app)
+            denied = false
+            ready = false
+        }
         if (ready) return true
 
         var okCount = 0
+        var securityHit = false
         providers.forEach { name ->
             try {
                 // Always try add — "already exists" is normal; never removeTestProvider
@@ -60,11 +69,15 @@ class FakeGpsEngine(context: Context) {
                 okCount++
             } catch (se: SecurityException) {
                 Log.w(TAG, "Mock location not allowed for $name", se)
-                denied = true
-                return false
+                securityHit = true
             } catch (e: Exception) {
                 Log.w(TAG, "ensureProviders $name failed", e)
             }
+        }
+        if (okCount == 0 && securityHit) {
+            denied = true
+            deniedUntilMs = now + RETRY_MS
+            return false
         }
         ready = okCount > 0
         return ready
@@ -85,6 +98,7 @@ class FakeGpsEngine(context: Context) {
         val now = System.currentTimeMillis()
         val elapsed = SystemClock.elapsedRealtimeNanos()
         var anyOk = false
+        var securityHit = false
 
         providers.forEach { name ->
             val loc = Location(name).apply {
@@ -107,12 +121,16 @@ class FakeGpsEngine(context: Context) {
                 anyOk = true
             } catch (se: SecurityException) {
                 Log.w(TAG, "push denied", se)
-                denied = true
+                securityHit = true
                 ready = false
             } catch (e: Exception) {
                 Log.w(TAG, "push failed for $name", e)
                 ready = false
             }
+        }
+        if (!anyOk && securityHit) {
+            denied = true
+            deniedUntilMs = System.currentTimeMillis() + RETRY_MS
         }
         return anyOk
     }
@@ -128,12 +146,15 @@ class FakeGpsEngine(context: Context) {
         ready = false
     }
 
+    @Synchronized
     fun resetDenied() {
         denied = false
+        deniedUntilMs = 0L
         ready = false
     }
 
     companion object {
         private const val TAG = "FakeGpsEngine"
+        private const val RETRY_MS = 5_000L
     }
 }

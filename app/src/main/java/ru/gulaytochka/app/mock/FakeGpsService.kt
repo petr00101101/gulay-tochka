@@ -142,11 +142,16 @@ class FakeGpsService : Service() {
                         delay(2_000) // slower = kinder to emulator
                     } else {
                         failStreak++
+                        // Recover mid-loop after user picks mock app in Developer options
+                        if (failStreak % 2 == 0) {
+                            engine.resetDenied()
+                        }
                         updateNotification("Выберите Гуляй, точка! в параметрах разработчика")
                         if (failStreak >= 8) {
                             updateNotification("Ждём настройки mock location — сервис активен")
+                            engine.resetDenied()
                             failStreak = 0
-                            delay(8_000)
+                            delay(5_000)
                         } else {
                             delay(3_000)
                         }
