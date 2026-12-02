@@ -5,9 +5,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
@@ -60,10 +63,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val editorHint = MutableStateFlow<String?>(null)
     val statusMessage = MutableStateFlow<String?>(null)
 
+    private val _toast = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val toast: SharedFlow<String> = _toast.asSharedFlow()
+
     private var searchJob: Job? = null
     private var reverseJob: Job? = null
     private var searchSeq = 0
     private var reverseSeq = 0
+
+    private fun toast(message: String) {
+        _toast.tryEmit(message)
+    }
 
     init {
         viewModelScope.launch {
@@ -335,7 +345,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 ),
             )
             if (placeId < 0L) {
-                statusMessage.value = "Не удалось сохранить адрес на диск"
+                toast("Не удалось сохранить адрес на диск")
                 onDone(false)
                 return@launch
             }
@@ -352,7 +362,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 FakeGpsService.refresh(getApplication())
             }
             clearEditorState()
-            statusMessage.value = "Адрес сохранён"
+            toast("Адрес сохранён")
             rebuildToday()
             onDone(true)
         }
@@ -372,13 +382,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 statusMessage.value = "Не удалось удалить адрес"
                 return@launch
             }
-            ScheduleAlarms.reschedule(app)
-            val after = container.prefs.snapshot()
-            if (after.scheduleEnabled || after.manualActive) {
-                FakeGpsService.refresh(app)
-            } else {
-                FakeGpsService.stop(app)
-            }
+            syncAlarmsAndService(app)
             rebuildToday()
         }
     }
@@ -387,17 +391,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val app = getApplication<Application>()
             if (container.places.get(slot.placeId) == null) {
-                statusMessage.value = "Адрес для слота не найден — выберите другой"
+                toast("Адрес для слота не найден — выберите другой")
                 return@launch
             }
-            val id = container.schedules.save(slot)
+            val normalized = if (slot.daysMask == 0) slot.copy(daysMask = 0b1111111) else slot
+            val id = container.schedules.save(normalized)
             if (id < 0L) {
-                statusMessage.value = "Не удалось сохранить слот"
+                toast("Не удалось сохранить слот")
                 return@launch
             }
-            ScheduleAlarms.reschedule(app)
-            maybeRefreshService(app)
-            statusMessage.value = "Слот сохранён"
+            syncAlarmsAndService(app)
+            toast(if (slot.id == 0L) "Слот добавлен" else "Слот сохранён")
             rebuildToday()
         }
     }
@@ -407,19 +411,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val app = getApplication<Application>()
             val ok = container.schedules.delete(id)
             if (!ok) {
-                statusMessage.value = "Не удалось удалить слот"
+                toast("Не удалось удалить слот")
                 return@launch
             }
-            ScheduleAlarms.reschedule(app)
-            maybeRefreshService(app)
+            toast("Слот удалён")
+            syncAlarmsAndService(app)
             rebuildToday()
         }
     }
 
-    private suspend fun maybeRefreshService(app: Application) {
+    private suspend fun syncAlarmsAndService(app: Application) {
         val snap = container.prefs.snapshot()
+        when {
+            snap.scheduleEnabled -> ScheduleAlarms.rescheduleNow(app)
+            snap.manualActive -> ScheduleAlarms.ensureManualWatchdogNow(app)
+            else -> ScheduleAlarms.cancelNow(app)
+        }
         if (snap.scheduleEnabled || snap.manualActive) {
             FakeGpsService.refresh(app)
+        } else {
+            FakeGpsService.stop(app)
         }
     }
 

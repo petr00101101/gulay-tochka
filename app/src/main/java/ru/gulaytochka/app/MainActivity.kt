@@ -24,6 +24,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -103,10 +105,17 @@ class MainActivity : ComponentActivity() {
                 var tab by remember { mutableStateOf(0) }
                 var editingPlace by remember { mutableStateOf(false) }
                 var editingEntity by remember { mutableStateOf<PlaceEntity?>(null) }
+                val snackbarHostState = remember { SnackbarHostState() }
 
                 LaunchedEffect(Unit) {
                     if (!FakeGpsService.hasLocationPermission(this@MainActivity)) {
                         requestNeededPermissions()
+                    }
+                }
+
+                LaunchedEffect(Unit) {
+                    vm.toast.collect { msg ->
+                        snackbarHostState.showSnackbar(msg)
                     }
                 }
 
@@ -174,6 +183,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     Scaffold(
                         contentWindowInsets = WindowInsets.safeDrawing,
+                        snackbarHost = { SnackbarHost(snackbarHostState) },
                         bottomBar = {
                             NavigationBar {
                                 NavigationBarItem(

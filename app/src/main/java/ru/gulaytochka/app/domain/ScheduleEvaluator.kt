@@ -35,6 +35,9 @@ object ScheduleEvaluator {
     fun nowMinutes(calendar: Calendar = Calendar.getInstance()): Int =
         calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
 
+    /** Empty mask = never active (alarms must not treat 0 as «all days»). */
+    fun effectiveDaysMask(daysMask: Int): Int = daysMask
+
     fun isSlotActive(
         daysMask: Int,
         startMinutes: Int,
@@ -44,16 +47,18 @@ object ScheduleEvaluator {
     ): Boolean {
         if (!enabled) return false
         if (startMinutes == endMinutes) return false
+        val mask = effectiveDaysMask(daysMask)
+        if (mask == 0) return false
         val bit = dayBit(calendar)
         val now = nowMinutes(calendar)
         return if (startMinutes < endMinutes) {
             // Same-day window
-            ((daysMask shr bit) and 1 == 1) && now in startMinutes..endMinutes
+            ((mask shr bit) and 1 == 1) && now in startMinutes..endMinutes
         } else {
             // Overnight: evening belongs to start day; morning tail belongs to previous day
             when {
-                now >= startMinutes -> ((daysMask shr bit) and 1 == 1)
-                now <= endMinutes -> ((daysMask shr previousDayBit(bit)) and 1 == 1)
+                now >= startMinutes -> ((mask shr bit) and 1 == 1)
+                now <= endMinutes -> ((mask shr previousDayBit(bit)) and 1 == 1)
                 else -> false
             }
         }
@@ -80,7 +85,7 @@ object ScheduleEvaluator {
     }
 
     fun nextUpcoming(slots: List<SlotWithPlace>, calendar: Calendar = Calendar.getInstance()): ActiveTarget? {
-        val enabled = slots.filter { it.slot.enabled }
+        val enabled = slots.filter { it.slot.enabled && effectiveDaysMask(it.slot.daysMask) != 0 }
         if (enabled.isEmpty()) return null
 
         val probe = calendar.clone() as Calendar
@@ -90,8 +95,15 @@ object ScheduleEvaluator {
         val todayLater = enabled
             .filter { swp ->
                 val s = swp.slot
-                if ((s.daysMask shr todayBit) and 1 == 0) return@filter false
-                // For overnight, "start later today" still uses startMinutes > now
+                val mask = effectiveDaysMask(s.daysMask)
+                if ((mask shr todayBit) and 1 == 0) return@filter false
+                val activeNow = isSlotActive(s.daysMask, s.startMinutes, s.endMinutes, s.enabled, probe)
+                if (activeNow) {
+                    // Overnight morning tail: tonight's start is still a valid «upcoming»
+                    val overnight = s.startMinutes > s.endMinutes
+                    val inMorningTail = nowMin <= s.endMinutes
+                    return@filter overnight && inMorningTail && s.startMinutes > nowMin
+                }
                 s.startMinutes > nowMin
             }
             .minByOrNull { it.slot.startMinutes }
@@ -110,7 +122,7 @@ object ScheduleEvaluator {
             probe.add(Calendar.DAY_OF_YEAR, 1)
             val bit = dayBit(probe)
             val next = enabled
-                .filter { (it.slot.daysMask shr bit) and 1 == 1 }
+                .filter { (effectiveDaysMask(it.slot.daysMask) shr bit) and 1 == 1 }
                 .minByOrNull { it.slot.startMinutes }
             if (next != null) {
                 return ActiveTarget(

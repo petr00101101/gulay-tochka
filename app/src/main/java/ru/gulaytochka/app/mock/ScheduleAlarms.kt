@@ -61,6 +61,10 @@ object ScheduleAlarms {
 
         if (!snap.scheduleEnabled) {
             cancelAll(appContext, am)
+            // Manual pin still needs hourly revive after OEM kills FGS
+            if (snap.manualActive) {
+                scheduleHourly(appContext, am)
+            }
             return@withLock
         }
 
@@ -142,7 +146,8 @@ object ScheduleAlarms {
         val out = LinkedHashSet<Pair<Int, Int>>()
         for (swp in slots) {
             val s = swp.slot
-            val mask = if (s.daysMask == 0) 0b1111111 else s.daysMask
+            val mask = ScheduleEvaluator.effectiveDaysMask(s.daysMask)
+            if (mask == 0) continue // never-active slot — no boundary alarms
             out += s.startMinutes to mask
             if (s.startMinutes < s.endMinutes) {
                 out += s.endMinutes to mask
@@ -219,7 +224,10 @@ object ScheduleAlarms {
     /** Next wall-clock occurrence of [minutesOfDay] on a day allowed by [dayMask]. */
     private fun nextOccurrence(minutesOfDay: Int, dayMask: Int): Calendar {
         val clamped = minutesOfDay.coerceIn(0, 24 * 60 - 1)
-        val mask = if (dayMask == 0) 0b1111111 else dayMask
+        val mask = ScheduleEvaluator.effectiveDaysMask(dayMask)
+        if (mask == 0) {
+            return Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }
+        }
         val now = Calendar.getInstance()
 
         for (offset in 0..7) {

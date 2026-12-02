@@ -25,7 +25,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,6 +45,7 @@ import ru.gulaytochka.app.data.ScheduleSlotEntity
 import ru.gulaytochka.app.domain.ScheduleEvaluator
 import ru.gulaytochka.app.ui.theme.Fog
 import ru.gulaytochka.app.ui.theme.Ink
+import ru.gulaytochka.app.ui.theme.Mist
 import ru.gulaytochka.app.ui.theme.River
 import ru.gulaytochka.app.ui.theme.Surface
 
@@ -120,130 +120,132 @@ fun ScheduleScreen(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
         )
 
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        // Form stays pinned above the list
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .background(Surface, RoundedCornerShape(18.dp))
+                .padding(16.dp),
         ) {
-            item {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(Surface, RoundedCornerShape(18.dp))
-                        .padding(16.dp),
-                ) {
-                    if (places.isEmpty()) {
-                        Text("Сначала добавьте адрес на вкладке «Адреса»")
-                    } else {
-                        Text(
-                            if (editingId == 0L) "Новый слот" else "Редактирование слота",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Box {
-                            val selected = places.find { it.id == placeId }
-                            OutlinedTextField(
-                                value = selected?.name ?: "Адрес",
-                                onValueChange = {},
-                                readOnly = true,
-                                label = { Text("Адрес") },
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = false,
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                                    disabledBorderColor = MaterialTheme.colorScheme.outline,
-                                    disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                ),
+            if (places.isEmpty()) {
+                Text("Сначала добавьте адрес на вкладке «Адреса»", color = Mist)
+            } else {
+                Text(
+                    if (editingId == 0L) "Новый слот" else "Редактирование слота",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(Modifier.height(8.dp))
+                Box {
+                    val selected = places.find { it.id == placeId }
+                    Text(
+                        "Адрес: ${selected?.name ?: "—"}",
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Fog, RoundedCornerShape(12.dp))
+                            .clickable { placeMenu = true }
+                            .padding(14.dp),
+                    )
+                    DropdownMenu(
+                        expanded = placeMenu,
+                        onDismissRequest = { placeMenu = false },
+                    ) {
+                        places.forEach { p ->
+                            DropdownMenuItem(
+                                text = { Text(p.name) },
+                                onClick = {
+                                    placeId = p.id
+                                    placeMenu = false
+                                },
                             )
-                            Box(
-                                Modifier
-                                    .matchParentSize()
-                                    .clickable { placeMenu = true },
-                            )
-                            DropdownMenu(
-                                expanded = placeMenu,
-                                onDismissRequest = { placeMenu = false },
-                            ) {
-                                places.forEach { p ->
-                                    DropdownMenuItem(
-                                        text = { Text(p.name) },
-                                        onClick = {
-                                            placeId = p.id
-                                            placeMenu = false
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            dayLabels.forEachIndexed { index, label ->
-                                val on = (daysMask shr index) and 1 == 1
-                                FilterChip(
-                                    selected = on,
-                                    onClick = {
-                                        daysMask = if (on) {
-                                            (daysMask and (1 shl index).inv()) and DAY_MASK_ALL
-                                        } else {
-                                            (daysMask or (1 shl index)) and DAY_MASK_ALL
-                                        }
-                                    },
-                                    label = { Text(label) },
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            TimeField("С", startH, startM, { startH = it }, { startM = it }, Modifier.weight(1f))
-                            TimeField("До", endH, endM, { endH = it }, { endM = it }, Modifier.weight(1f))
-                        }
-                        formError?.let {
-                            Text(
-                                it,
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.padding(top = 8.dp),
-                            )
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Button(
-                            onClick = {
-                                val start = startH * 60 + startM
-                                val end = endH * 60 + endM
-                                when {
-                                    placeId == 0L -> formError = "Выберите адрес"
-                                    daysMask == 0 -> formError = "Выберите хотя бы один день"
-                                    start == end -> formError = "Время «с» и «до» не должны совпадать"
-                                    else -> {
-                                        formError = null
-                                        onSave(
-                                            ScheduleSlotEntity(
-                                                id = editingId,
-                                                placeId = placeId,
-                                                daysMask = daysMask,
-                                                startMinutes = start,
-                                                endMinutes = end,
-                                                enabled = enabled,
-                                            ),
-                                        )
-                                        resetForm(placeId)
-                                    }
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = River),
-                        ) {
-                            Text(if (editingId == 0L) "Добавить слот" else "Сохранить слот")
-                        }
-                        if (editingId != 0L) {
-                            TextButton(
-                                onClick = { resetForm(places.firstOrNull()?.id ?: 0L) },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("Отмена редактирования") }
                         }
                     }
                 }
+                Spacer(Modifier.height(10.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    dayLabels.forEachIndexed { index, label ->
+                        val on = (daysMask shr index) and 1 == 1
+                        FilterChip(
+                            selected = on,
+                            onClick = {
+                                daysMask = if (on) {
+                                    (daysMask and (1 shl index).inv()) and DAY_MASK_ALL
+                                } else {
+                                    (daysMask or (1 shl index)) and DAY_MASK_ALL
+                                }
+                            },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TimeField("С", startH, startM, { startH = it }, { startM = it }, Modifier.weight(1f))
+                    TimeField("До", endH, endM, { endH = it }, { endM = it }, Modifier.weight(1f))
+                }
+                formError?.let {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = {
+                        val start = startH * 60 + startM
+                        val end = endH * 60 + endM
+                        when {
+                            placeId == 0L -> formError = "Выберите адрес"
+                            daysMask == 0 -> formError = "Выберите хотя бы один день"
+                            start == end -> formError = "Время «с» и «до» не должны совпадать"
+                            else -> {
+                                formError = null
+                                onSave(
+                                    ScheduleSlotEntity(
+                                        id = editingId,
+                                        placeId = placeId,
+                                        daysMask = daysMask,
+                                        startMinutes = start,
+                                        endMinutes = end,
+                                        enabled = enabled,
+                                    ),
+                                )
+                                resetForm(placeId)
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = River),
+                ) {
+                    Text(if (editingId == 0L) "Добавить слот" else "Сохранить слот")
+                }
+                if (editingId != 0L) {
+                    TextButton(
+                        onClick = { resetForm(places.firstOrNull()?.id ?: 0L) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Отмена редактирования") }
+                }
             }
+        }
 
+        Spacer(Modifier.height(8.dp))
+
+        if (slots.isEmpty()) {
+            Text(
+                "Слотов пока нет — заполните форму выше.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Mist,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+        }
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             items(slots, key = { it.id }) { slot ->
                 val place = places.find { it.id == slot.placeId }
                 val selected = slot.id == editingId
@@ -266,6 +268,7 @@ fun ScheduleScreen(
                             "${ScheduleEvaluator.formatMinutes(slot.startMinutes)} — ${ScheduleEvaluator.formatMinutes(slot.endMinutes)}",
                             style = MaterialTheme.typography.titleLarge,
                             color = if (slot.enabled) Ink else Ink.copy(alpha = 0.45f),
+                            modifier = Modifier.weight(1f),
                         )
                         Switch(
                             checked = slot.enabled,
@@ -288,7 +291,7 @@ fun ScheduleScreen(
                         Text(
                             "Выключен — не участвует в подмене",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Ink.copy(alpha = 0.55f),
+                            color = Mist,
                         )
                     }
                     TextButton(onClick = { pendingDeleteId = slot.id }) { Text("Удалить") }
@@ -329,24 +332,29 @@ private fun TimeField(
     onMinute: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var hourText by remember(hour) { mutableStateOf(String.format(Locale.US, "%02d", hour)) }
+    var minuteText by remember(minute) { mutableStateOf(String.format(Locale.US, "%02d", minute)) }
+
     Column(modifier) {
         Text(label, style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(
-                value = String.format(Locale.US, "%02d", hour),
+                value = hourText,
                 onValueChange = { v ->
                     val digits = v.filter { it.isDigit() }.take(2)
-                    if (digits.isEmpty()) onHour(0) else digits.toIntOrNull()?.coerceIn(0, 23)?.let(onHour)
+                    hourText = digits
+                    digits.toIntOrNull()?.coerceIn(0, 23)?.let(onHour)
                 },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
                 label = { Text("ч") },
             )
             OutlinedTextField(
-                value = String.format(Locale.US, "%02d", minute),
+                value = minuteText,
                 onValueChange = { v ->
                     val digits = v.filter { it.isDigit() }.take(2)
-                    if (digits.isEmpty()) onMinute(0) else digits.toIntOrNull()?.coerceIn(0, 59)?.let(onMinute)
+                    minuteText = digits
+                    digits.toIntOrNull()?.coerceIn(0, 59)?.let(onMinute)
                 },
                 modifier = Modifier.weight(1f),
                 singleLine = true,

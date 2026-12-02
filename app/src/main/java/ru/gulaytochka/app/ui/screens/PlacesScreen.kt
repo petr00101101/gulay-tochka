@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,6 +20,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,9 +39,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import ru.gulaytochka.app.data.PlaceEntity
 import ru.gulaytochka.app.ui.theme.Fog
+import ru.gulaytochka.app.ui.theme.Mist
 import ru.gulaytochka.app.ui.theme.River
 import ru.gulaytochka.app.ui.theme.Surface
-import ru.gulaytochka.app.util.Formatters
 
 @Composable
 fun PlacesScreen(
@@ -63,46 +67,68 @@ fun PlacesScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Адреса", style = MaterialTheme.typography.headlineMedium)
-            FloatingActionButton(onClick = onAdd, containerColor = River) {
-                Icon(Icons.Default.Add, contentDescription = "Добавить", tint = Color.White)
+            if (places.isNotEmpty()) {
+                FloatingActionButton(onClick = onAdd, containerColor = River) {
+                    Icon(Icons.Default.Add, contentDescription = "Добавить", tint = Color.White)
+                }
             }
         }
+
         if (places.isEmpty()) {
-            Text(
-                "Пока нет адресов. Добавьте точку через поиск, карту или координаты.",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(20.dp),
-            )
-        }
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            items(places, key = { it.id }) { place ->
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(Surface, RoundedCornerShape(18.dp))
-                        .clickable { onEdit(place) }
-                        .padding(16.dp),
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 28.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    "Пока нет адресов",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Добавьте точку через поиск, карту или координаты — потом привяжите слот в расписании.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Mist,
+                )
+                Spacer(Modifier.height(20.dp))
+                Button(
+                    onClick = onAdd,
+                    colors = ButtonDefaults.buttonColors(containerColor = River),
+                    shape = RoundedCornerShape(16.dp),
                 ) {
-                    Text(place.name, style = MaterialTheme.typography.titleMedium)
-                    Text(place.address, style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        Formatters.coords(place.lat, place.lng),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { onPinNow(place) }) {
-                            Icon(Icons.Default.MyLocation, contentDescription = null)
-                            Text("  Сейчас здесь", modifier = Modifier.padding(start = 4.dp))
-                        }
-                        IconButton(onClick = { onEdit(place) }) {
-                            Icon(Icons.Default.Edit, contentDescription = "Изменить")
-                        }
-                        IconButton(onClick = { pendingDelete = place }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Удалить")
+                    Text("Добавить адрес")
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(places, key = { it.id }) { place ->
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(Surface, RoundedCornerShape(18.dp))
+                            .clickable { onEdit(place) }
+                            .padding(16.dp),
+                    ) {
+                        Text(place.name, style = MaterialTheme.typography.titleMedium)
+                        Text(place.address, style = MaterialTheme.typography.bodyMedium)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { onPinNow(place) }) {
+                                Icon(Icons.Default.MyLocation, contentDescription = null)
+                                Text("  Сейчас здесь", modifier = Modifier.padding(start = 4.dp))
+                            }
+                            IconButton(onClick = { onEdit(place) }) {
+                                Icon(Icons.Default.Edit, contentDescription = "Изменить")
+                            }
+                            IconButton(onClick = { pendingDelete = place }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Удалить")
+                            }
                         }
                     }
                 }

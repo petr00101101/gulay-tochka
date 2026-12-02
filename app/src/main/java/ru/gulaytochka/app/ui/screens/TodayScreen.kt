@@ -6,8 +6,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,8 +13,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -62,26 +62,29 @@ fun TodayScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Fog)
-            .padding(horizontal = 24.dp, vertical = 28.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 24.dp),
     ) {
-        Column {
-            Text(text = "Гуляй, точка!", style = MaterialTheme.typography.displayLarge)
-            Text(
-                text = "Где вас видят приложения",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
+        Text(text = "Гуляй, точка!", style = MaterialTheme.typography.displayLarge)
+        Text(
+            text = "Где вас видят приложения",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 4.dp),
+        )
 
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-            Box(
+        Spacer(Modifier.height(28.dp))
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            androidx.compose.foundation.layout.Box(
                 modifier = Modifier
                     .size(28.dp)
                     .scale(scale)
                     .background(if (active) Signal else Mist, CircleShape),
             )
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
             Text(
                 text = when {
                     ui.active != null -> "Сейчас: ${ui.active.label}"
@@ -115,8 +118,6 @@ fun TodayScreen(
                     statusMessage.contains("Без ") ||
                     statusMessage.contains("не запустится") ||
                     statusMessage.contains("не включено") ||
-                    statusMessage.contains("Developer options") ||
-                    statusMessage.contains("mock location", ignoreCase = true) ||
                     statusMessage.contains("параметры разработчика", ignoreCase = true) ||
                     statusMessage.contains("точные будильники", ignoreCase = true) ||
                     statusMessage.contains("оптимизации батареи", ignoreCase = true) ||
@@ -133,76 +134,73 @@ fun TodayScreen(
             }
         }
 
-        Column(modifier = Modifier.fillMaxWidth()) {
-            if (!hasLocationPermission) {
-                Button(
-                    onClick = onRequestPermission,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Signal, contentColor = Ink),
-                ) {
-                    Text("Выдать геолокацию", style = MaterialTheme.typography.titleMedium)
-                }
-                Spacer(Modifier.height(10.dp))
-            }
-            if (ui.needsExactAlarms) {
-                Button(
-                    onClick = onRequestExactAlarms,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Signal, contentColor = Ink),
-                ) {
-                    Text("Разрешить точные будильники", style = MaterialTheme.typography.titleMedium)
-                }
-                Spacer(Modifier.height(8.dp))
-            }
-            if (ui.needsBatteryOpt) {
-                Button(
-                    onClick = onRequestBatteryOpt,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = RoundedCornerShape(16.dp),
-                ) {
-                    Text("Исключить из оптимизации батареи", style = MaterialTheme.typography.titleMedium)
-                }
-                Spacer(Modifier.height(8.dp))
-            }
+        Spacer(Modifier.height(28.dp))
+
+        if (!hasLocationPermission) {
             Button(
-                onClick = { onToggleSchedule(!ui.scheduleEnabled) },
-                enabled = hasLocationPermission || ui.scheduleEnabled,
+                onClick = onRequestPermission,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp),
+                    .height(52.dp),
                 shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (ui.scheduleEnabled) River else Ink,
-                ),
+                colors = ButtonDefaults.buttonColors(containerColor = Signal, contentColor = Ink),
             ) {
-                Text(
-                    text = if (ui.scheduleEnabled) "Расписание включено" else "Включить расписание",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
-                )
+                Text("Выдать геолокацию", style = MaterialTheme.typography.titleMedium)
             }
-            Spacer(Modifier.height(10.dp))
-            Box(
+            Spacer(Modifier.height(8.dp))
+        }
+        if (ui.needsExactAlarms) {
+            Button(
+                onClick = onRequestExactAlarms,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Surface, RoundedCornerShape(16.dp))
-                    .padding(16.dp),
+                    .height(48.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Signal, contentColor = Ink),
             ) {
-                Text(
-                    text = "Мягкий режим: параметры разработчика → " +
-                        "приложение для фиктивных местоположений → Гуляй, точка!\n" +
-                        "Если приложение режет mock — вкладка «Настройки», раздел «Жёсткая подмена».",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Text("Разрешить точные будильники", style = MaterialTheme.typography.titleMedium)
             }
+            Spacer(Modifier.height(8.dp))
         }
+        if (ui.needsBatteryOpt) {
+            Button(
+                onClick = onRequestBatteryOpt,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                Text("Исключить из оптимизации батареи", style = MaterialTheme.typography.titleMedium)
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        Button(
+            onClick = { onToggleSchedule(!ui.scheduleEnabled) },
+            enabled = hasLocationPermission || ui.scheduleEnabled,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp),
+            shape = RoundedCornerShape(18.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (ui.scheduleEnabled) River else Ink,
+            ),
+        ) {
+            Text(
+                text = if (ui.scheduleEnabled) "Расписание включено" else "Включить расписание",
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = "Mock-приложение и жёсткая подмена — во вкладке «Настройки».",
+            style = MaterialTheme.typography.bodyMedium,
+            color = Mist,
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Surface, RoundedCornerShape(14.dp))
+                .padding(14.dp),
+        )
+        Spacer(Modifier.height(8.dp))
     }
 }

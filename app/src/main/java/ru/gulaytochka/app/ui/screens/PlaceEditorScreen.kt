@@ -125,7 +125,6 @@ fun PlaceEditorScreen(
         Modifier
             .fillMaxSize()
             .background(Fog)
-            .verticalScroll(rememberScrollState())
             .padding(16.dp),
     ) {
         TextButton(onClick = onBack) { Text("← Назад") }
@@ -161,7 +160,11 @@ fun PlaceEditorScreen(
         }
         Spacer(Modifier.height(12.dp))
         when (tab) {
-            0 -> {
+            0 -> Column(
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -212,11 +215,11 @@ fun PlaceEditorScreen(
                     }
                 }
             }
-            1 -> {
+            1 -> Column(Modifier.weight(1f)) {
                 OsmMap(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(320.dp)
+                        .weight(1f)
                         .background(Surface, RoundedCornerShape(16.dp)),
                     centerLat = region.centerLat,
                     centerLng = region.centerLng,
@@ -236,7 +239,11 @@ fun PlaceEditorScreen(
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
-            else -> {
+            else -> Column(
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 OutlinedTextField(
                     value = coordsRaw,
                     onValueChange = { coordsRaw = it },
@@ -282,7 +289,7 @@ fun PlaceEditorScreen(
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Адрес") },
         )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
         saveError?.let {
             Text(it, color = MaterialTheme.colorScheme.error)
             Spacer(Modifier.height(8.dp))

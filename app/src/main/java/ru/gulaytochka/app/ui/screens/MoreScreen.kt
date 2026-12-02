@@ -225,12 +225,12 @@ fun MoreScreen(
                         cm.setPrimaryClip(ClipData.newPlainText("hide_mock_packages", text))
                         Toast.makeText(
                             context,
-                            "Скопировано ${selectedPackages.size} package names",
+                            "Скопировано пакетов: ${selectedPackages.size}",
                             Toast.LENGTH_SHORT,
                         ).show()
                     },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Скопировать package names") }
+                ) { Text("Скопировать список пакетов") }
                 Text(
                     "Вставьте список в scope Hide Mock / LSPosed. Само приложение mock не скрывает.",
                     style = MaterialTheme.typography.bodyMedium,
