@@ -11,10 +11,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -134,85 +134,94 @@ class MainActivity : ComponentActivity() {
                     editingPlace = false
                 }
 
-                if (editingPlace) {
-                    val entity = editingEntity
-                    androidx.compose.foundation.layout.Box(
-                        Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
-                    ) {
-                        PlaceEditorScreen(
-                            hits = hits,
-                            searching = searching,
-                            reverseLabel = reverse,
-                            editorHint = editorHint,
-                            placeId = entity?.id ?: 0L,
-                            initialName = entity?.name,
-                            initialAddress = entity?.address,
-                            initialRegionKey = entity?.regionKey,
-                            initialLat = entity?.lat ?: geo?.first,
-                            initialLng = entity?.lng ?: geo?.second,
-                            onSearch = vm::searchAddress,
-                            onReverse = vm::reverse,
-                            onSave = { name, address, lat, lng, regionKey, onFinished ->
-                                vm.savePlace(
-                                    name,
-                                    address,
-                                    lat,
-                                    lng,
-                                    regionKey,
-                                    id = entity?.id ?: 0L,
-                                ) { ok ->
-                                    onFinished(ok)
-                                    if (ok) {
-                                        pendingGeo.value = null
-                                        editingEntity = null
-                                        editingPlace = false
-                                    }
-                                }
-                            },
-                            onBack = {
-                                vm.clearEditorState()
-                                pendingGeo.value = null
-                                editingEntity = null
-                                editingPlace = false
-                            },
-                            parseCoords = vm::parseCoords,
-                            inCoverage = vm::inCoverage,
-                        )
-                    }
-                } else {
-                    Scaffold(
-                        contentWindowInsets = WindowInsets.safeDrawing,
-                        snackbarHost = { SnackbarHost(snackbarHostState) },
-                        bottomBar = {
+                // One Scaffold so snackbars work in place editor too
+                Scaffold(
+                    contentWindowInsets = WindowInsets.safeDrawing,
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
+                    bottomBar = {
+                        if (!editingPlace) {
                             NavigationBar {
                                 NavigationBarItem(
                                     selected = tab == 0,
                                     onClick = { tab = 0 },
-                                    icon = { Icon(Icons.Default.Today, null) },
+                                    icon = { Icon(Icons.Default.Today, contentDescription = "Сегодня") },
                                     label = { Text("Сегодня") },
                                 )
                                 NavigationBarItem(
                                     selected = tab == 1,
                                     onClick = { tab = 1 },
-                                    icon = { Icon(Icons.Default.Place, null) },
+                                    icon = { Icon(Icons.Default.Place, contentDescription = "Адреса") },
                                     label = { Text("Адреса") },
                                 )
                                 NavigationBarItem(
                                     selected = tab == 2,
                                     onClick = { tab = 2 },
-                                    icon = { Icon(Icons.Default.CalendarMonth, null) },
+                                    icon = {
+                                        Icon(
+                                            Icons.Default.CalendarMonth,
+                                            contentDescription = "Расписание",
+                                        )
+                                    },
                                     label = { Text("Расписание") },
                                 )
                                 NavigationBarItem(
                                     selected = tab == 3,
                                     onClick = { tab = 3 },
-                                    icon = { Icon(Icons.Default.MoreHoriz, null) },
+                                    icon = {
+                                        Icon(
+                                            Icons.Default.MoreHoriz,
+                                            contentDescription = "Настройки",
+                                        )
+                                    },
                                     label = { Text("Настройки") },
                                 )
                             }
-                        },
-                    ) { padding ->
-                        androidx.compose.foundation.layout.Box(Modifier.padding(padding)) {
+                        }
+                    },
+                ) { padding ->
+                    Box(Modifier.padding(padding)) {
+                        if (editingPlace) {
+                            val entity = editingEntity
+                            PlaceEditorScreen(
+                                hits = hits,
+                                searching = searching,
+                                reverseLabel = reverse,
+                                editorHint = editorHint,
+                                placeId = entity?.id ?: 0L,
+                                initialName = entity?.name,
+                                initialAddress = entity?.address,
+                                initialRegionKey = entity?.regionKey,
+                                initialLat = entity?.lat ?: geo?.first,
+                                initialLng = entity?.lng ?: geo?.second,
+                                onSearch = vm::searchAddress,
+                                onReverse = vm::reverse,
+                                onSave = { name, address, lat, lng, regionKey, onFinished ->
+                                    vm.savePlace(
+                                        name,
+                                        address,
+                                        lat,
+                                        lng,
+                                        regionKey,
+                                        id = entity?.id ?: 0L,
+                                    ) { ok ->
+                                        onFinished(ok)
+                                        if (ok) {
+                                            pendingGeo.value = null
+                                            editingEntity = null
+                                            editingPlace = false
+                                        }
+                                    }
+                                },
+                                onBack = {
+                                    vm.clearEditorState()
+                                    pendingGeo.value = null
+                                    editingEntity = null
+                                    editingPlace = false
+                                },
+                                parseCoords = vm::parseCoords,
+                                inCoverage = vm::inCoverage,
+                            )
+                        } else {
                             when (tab) {
                                 0 -> TodayScreen(
                                     ui = today,
@@ -222,10 +231,14 @@ class MainActivity : ComponentActivity() {
                                     onClearManual = vm::clearManual,
                                     onRequestPermission = ::requestNeededPermissions,
                                     onRequestExactAlarms = {
-                                        ru.gulaytochka.app.util.SetupIntents.openExactAlarmSettings(this@MainActivity)
+                                        ru.gulaytochka.app.util.SetupIntents.openExactAlarmSettings(
+                                            this@MainActivity,
+                                        )
                                     },
                                     onRequestBatteryOpt = {
-                                        ru.gulaytochka.app.util.SetupIntents.requestIgnoreBatteryOptimizations(this@MainActivity)
+                                        ru.gulaytochka.app.util.SetupIntents.requestIgnoreBatteryOptimizations(
+                                            this@MainActivity,
+                                        )
                                     },
                                 )
                                 1 -> PlacesScreen(
@@ -255,7 +268,7 @@ class MainActivity : ComponentActivity() {
                                     onPermissionsChanged = { result ->
                                         locationGranted.value =
                                             FakeGpsService.hasLocationPermission(this@MainActivity)
-                                        val hasLoc = locationGranted.value
+                                        val grantedLoc = locationGranted.value
                                         val hasNotif = if (Build.VERSION.SDK_INT >= 33) {
                                             result[Manifest.permission.POST_NOTIFICATIONS] == true ||
                                                 ContextCompat.checkSelfPermission(
@@ -265,7 +278,7 @@ class MainActivity : ComponentActivity() {
                                         } else {
                                             true
                                         }
-                                        vm.onPermissionsResult(hasLoc, hasNotif)
+                                        vm.onPermissionsResult(grantedLoc, hasNotif)
                                     },
                                 )
                             }

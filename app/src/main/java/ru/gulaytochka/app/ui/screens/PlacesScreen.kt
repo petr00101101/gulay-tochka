@@ -120,7 +120,7 @@ fun PlacesScreen(
                         Text(place.address, style = MaterialTheme.typography.bodyMedium)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TextButton(onClick = { onPinNow(place) }) {
-                                Icon(Icons.Default.MyLocation, contentDescription = null)
+                                Icon(Icons.Default.MyLocation, contentDescription = "Поставить точку сейчас")
                                 Text("  Сейчас здесь", modifier = Modifier.padding(start = 4.dp))
                             }
                             IconButton(onClick = { onEdit(place) }) {

@@ -386,9 +386,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             val ok = container.places.delete(place)
             if (!ok) {
-                statusMessage.value = "Не удалось удалить адрес"
+                toast("Не удалось удалить адрес")
                 return@launch
             }
+            toast("Адрес удалён")
             syncAlarmsAndService(app)
             rebuildToday()
         }
