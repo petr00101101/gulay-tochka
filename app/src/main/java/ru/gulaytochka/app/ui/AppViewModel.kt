@@ -234,28 +234,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             if (enabled) {
-                container.prefs.clearManualPin()
+                // Keep manual pin if set — it overrides schedule in resolveTarget until cleared
                 container.prefs.setScheduleEnabled(true)
                 ScheduleAlarms.rescheduleNow(app)
                 val started = FakeGpsService.start(app)
                 if (!started) {
                     container.prefs.setScheduleEnabled(false)
-                    ScheduleAlarms.cancelNow(app)
+                    val afterFail = container.prefs.snapshot()
+                    if (afterFail.manualActive) {
+                        ScheduleAlarms.ensureManualWatchdogNow(app)
+                    } else {
+                        ScheduleAlarms.cancelNow(app)
+                    }
                     statusMessage.value = "Не удалось запустить сервис подмены — расписание не включено"
                     rebuildToday()
                     return@launch
                 }
+                val snap = container.prefs.snapshot()
                 val withPlaces = container.schedules.enabledWithPlaces()
-                val active = ScheduleEvaluator.pickActive(withPlaces)
+                val scheduleActive = ScheduleEvaluator.pickActive(withPlaces)
                 val soft = MockStatus.softSetupHints(app, scheduleEnabled = true)
                 statusMessage.value = when {
+                    snap.manualActive ->
+                        "Расписание включено — сейчас ручная точка (сбросьте, чтобы идти по слотам)"
                     withPlaces.isEmpty() ->
                         "Расписание включено, но нет активных слотов — добавьте на вкладке «Расписание»"
-                    active == null && soft != null ->
+                    scheduleActive == null && soft != null ->
                         "Расписание включено — сейчас нет активного слота. $soft"
-                    active == null -> "Расписание включено — сейчас нет активного слота"
-                    soft != null -> "Активно: ${active.label}. $soft"
-                    else -> "Активно: ${active.label}"
+                    scheduleActive == null -> "Расписание включено — сейчас нет активного слота"
+                    soft != null -> "Активно: ${scheduleActive.label}. $soft"
+                    else -> "Активно: ${scheduleActive.label}"
                 }
             } else {
                 container.prefs.setScheduleEnabled(false)
