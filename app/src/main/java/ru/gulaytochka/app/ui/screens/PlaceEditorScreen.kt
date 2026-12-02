@@ -328,7 +328,7 @@ fun PlaceEditorScreen(
                         address.ifBlank { Formatters.coords(lat, lng) },
                         lat,
                         lng,
-                        region.key,
+                        Region.nearest(lat, lng).key,
                     ) { ok ->
                         saving = false
                         if (!ok) {

@@ -3,14 +3,20 @@ package ru.gulaytochka.app
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import org.osmdroid.config.Configuration
 import ru.gulaytochka.app.data.AppContainer
+import ru.gulaytochka.app.mock.TimeChangeReceiver
 import java.io.File
 
 class GulayApp : Application() {
     lateinit var container: AppContainer
         private set
+
+    private val timeChangeReceiver = TimeChangeReceiver()
 
     override fun onCreate() {
         super.onCreate()
@@ -23,6 +29,21 @@ class GulayApp : Application() {
         }
         container = AppContainer(this)
         createNotificationChannel()
+        registerTimeChangeReceiver()
+    }
+
+    private fun registerTimeChangeReceiver() {
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(Intent.ACTION_DATE_CHANGED)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(timeChangeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(timeChangeReceiver, filter)
+        }
     }
 
     private fun createNotificationChannel() {

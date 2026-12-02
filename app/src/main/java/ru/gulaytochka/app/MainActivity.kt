@@ -30,8 +30,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
@@ -102,9 +104,12 @@ class MainActivity : ComponentActivity() {
                 val hasLoc by locationGranted
                 val geo by pendingGeo
 
-                var tab by remember { mutableStateOf(0) }
-                var editingPlace by remember { mutableStateOf(false) }
-                var editingEntity by remember { mutableStateOf<PlaceEntity?>(null) }
+                var tab by rememberSaveable { mutableStateOf(0) }
+                var editingPlace by rememberSaveable { mutableStateOf(false) }
+                var editingEntityId by rememberSaveable { mutableLongStateOf(0L) }
+                val editingEntity = remember(editingEntityId, places) {
+                    places.find { it.id == editingEntityId }
+                }
                 val snackbarHostState = remember { SnackbarHostState() }
 
                 LaunchedEffect(Unit) {
@@ -122,7 +127,7 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(geo) {
                     if (geo != null) {
                         vm.clearEditorState()
-                        editingEntity = null
+                        editingEntityId = 0L
                         editingPlace = true
                         tab = 1
                     }
@@ -131,7 +136,7 @@ class MainActivity : ComponentActivity() {
                 BackHandler(enabled = editingPlace) {
                     vm.clearEditorState()
                     pendingGeo.value = null
-                    editingEntity = null
+                    editingEntityId = 0L
                     editingPlace = false
                 }
 
@@ -208,7 +213,7 @@ class MainActivity : ComponentActivity() {
                                         onFinished(ok)
                                         if (ok) {
                                             pendingGeo.value = null
-                                            editingEntity = null
+                                            editingEntityId = 0L
                                             editingPlace = false
                                         }
                                     }
@@ -216,7 +221,7 @@ class MainActivity : ComponentActivity() {
                                 onBack = {
                                     vm.clearEditorState()
                                     pendingGeo.value = null
-                                    editingEntity = null
+                                    editingEntityId = 0L
                                     editingPlace = false
                                 },
                                 parseCoords = vm::parseCoords,
@@ -246,12 +251,12 @@ class MainActivity : ComponentActivity() {
                                     places = places,
                                     onAdd = {
                                         pendingGeo.value = null
-                                        editingEntity = null
+                                        editingEntityId = 0L
                                         editingPlace = true
                                     },
                                     onEdit = { place ->
                                         pendingGeo.value = null
-                                        editingEntity = place
+                                        editingEntityId = place.id
                                         editingPlace = true
                                     },
                                     onDelete = vm::deletePlace,
