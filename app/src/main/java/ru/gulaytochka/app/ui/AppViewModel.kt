@@ -126,8 +126,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val started = FakeGpsService.start(app)
                 val active = ScheduleEvaluator.pickActive(container.schedules.enabledWithPlaces())
                 statusMessage.value = when {
-                    !started -> "Не удалось запустить сервис"
-                    active == null -> "Расписание вкл, но сейчас нет активного слота — добавьте слот на сегодня"
+                    !started -> "Не удалось запустить сервис подмены"
+                    active == null -> "Расписание включено — сейчас нет активного слота"
                     else -> "Активно: ${active.label}"
                 }
             } else {

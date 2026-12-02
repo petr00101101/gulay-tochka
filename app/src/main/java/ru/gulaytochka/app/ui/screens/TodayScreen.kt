@@ -66,7 +66,7 @@ fun TodayScreen(
         Column {
             Text(text = "Гуляй, точка!", style = MaterialTheme.typography.displayLarge)
             Text(
-                text = "где вы для приложений",
+                text = "Где вас видят приложения",
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 4.dp),
             )
@@ -92,12 +92,12 @@ fun TodayScreen(
             Text(
                 text = until
                     ?: ui.upcoming?.let {
-                        "следующий: ${ScheduleEvaluator.formatMinutes(it.untilMinutes ?: 0)} · ${it.label}"
+                        "Дальше: ${ScheduleEvaluator.formatMinutes(it.untilMinutes ?: 0)} · ${it.label}"
                     }
                     ?: if (ui.scheduleEnabled) {
-                        "Нет ближайших слотов — добавьте в «Расписание»"
+                        "Нет ближайших слотов — откройте «Расписание»"
                     } else {
-                        "1) Адрес → 2) Слот → 3) Включить расписание"
+                        "Адрес → слот → включить расписание"
                     },
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 8.dp),
@@ -108,7 +108,8 @@ fun TodayScreen(
                     statusMessage.contains("Без ") ||
                     statusMessage.contains("не запустится") ||
                     statusMessage.contains("Developer options") ||
-                    statusMessage.contains("mock location", ignoreCase = true)
+                    statusMessage.contains("mock location", ignoreCase = true) ||
+                    statusMessage.contains("параметры разработчика", ignoreCase = true)
                 Text(
                     text = statusMessage,
                     color = if (blocking) MaterialTheme.colorScheme.error else Ink,
@@ -131,7 +132,7 @@ fun TodayScreen(
                     shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Signal, contentColor = Ink),
                 ) {
-                    Text("Выдать геолокацию (обязательно)", style = MaterialTheme.typography.titleMedium)
+                    Text("Выдать геолокацию", style = MaterialTheme.typography.titleMedium)
                 }
                 Spacer(Modifier.height(10.dp))
             }
@@ -160,8 +161,9 @@ fun TodayScreen(
                     .padding(16.dp),
             ) {
                 Text(
-                    text = "На эмуляторе: Developer options → Select mock location app → Гуляй, точка!\n" +
-                        "Потом добавьте адрес и слот на сегодня.",
+                    text = "Мягкий режим: параметры разработчика → " +
+                        "приложение для фиктивных местоположений → Гуляй, точка!\n" +
+                        "Если приложение режет mock — вкладка «Настройки», раздел «Жёсткая подмена».",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }

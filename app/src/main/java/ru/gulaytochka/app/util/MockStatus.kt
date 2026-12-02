@@ -36,7 +36,7 @@ object MockStatus {
         return when {
             !hasLocation(context) -> "Нужно разрешение геолокации"
             !isMockAppSelected(context) ->
-                "Developer options → Select mock location app → Гуляй, точка!"
+                "Параметры разработчика → приложение для фиктивных местоположений → Гуляй, точка!"
             else -> null
         }
     }

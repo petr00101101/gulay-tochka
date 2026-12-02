@@ -9,7 +9,13 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,23 +27,33 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import ru.gulaytochka.app.ui.theme.Fog
+import ru.gulaytochka.app.ui.theme.Ink
 import ru.gulaytochka.app.ui.theme.Park
 import ru.gulaytochka.app.ui.theme.River
 import ru.gulaytochka.app.ui.theme.Surface
+import ru.gulaytochka.app.util.HideCategory
+import ru.gulaytochka.app.util.HideMockCatalog
 import ru.gulaytochka.app.util.SetupIntents
-import ru.gulaytochka.app.util.SocialPresets
 
 @Composable
 fun MoreScreen(
@@ -51,6 +67,12 @@ fun MoreScreen(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { }
 
+    var openMessengers by remember { mutableStateOf(false) }
+    var openMaps by remember { mutableStateOf(false) }
+    var openWork by remember { mutableStateOf(false) }
+    var openSocial by remember { mutableStateOf(false) }
+    var openRoot by remember { mutableStateOf(false) }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -58,17 +80,19 @@ fun MoreScreen(
             .verticalScroll(rememberScrollState())
             .padding(20.dp),
     ) {
-        Text("Ещё", style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(8.dp))
+        Text("Настройки", style = MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.height(6.dp))
         Text(
-            "Подмена идёт на весь телефон. Соцсети и рабочие приложения читают GPS системы. " +
-                "Если приложение режет mock — нужен Hide Mock (root).",
+            "Подмена геопозиции работает на уровне системы. " +
+                "Сначала настройте мягкий режим — его хватает большинству приложений.",
             style = MaterialTheme.typography.bodyMedium,
         )
 
-        Section("Чеклист") {
-            ChecklistRow("Root / Magisk", if (hasSu || magisk) "обнаружен" else "нет (не обязателен)")
-            ChecklistRow("Параметры разработчика", "откройте и выберите mock app")
+        Section("Быстрый старт") {
+            StepRow("1", "Выдайте геолокацию и уведомления")
+            StepRow("2", "Параметры разработчика → приложение для фиктивных местоположений → Гуляй, точка!")
+            StepRow("3", "Добавьте адрес и слот, включите расписание на вкладке «Сегодня»")
+            Spacer(Modifier.height(10.dp))
             Button(
                 onClick = {
                     val perms = mutableListOf(
@@ -79,26 +103,19 @@ fun MoreScreen(
                     permissionLauncher.launch(perms.toTypedArray())
                 },
                 modifier = Modifier.fillMaxWidth(),
-                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = River),
-            ) { Text("Запросить права геолокации / уведомлений") }
+                colors = ButtonDefaults.buttonColors(containerColor = River),
+            ) { Text("Выдать разрешения") }
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = { SetupIntents.openDeveloperOptions(context) },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Открыть параметры разработчика") }
-            Text(
-                "Дальше: «Выбрать приложение для фиктивных местоположений» → Гуляй, точка!",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(top = 6.dp),
-            )
             TextButton(onClick = { SetupIntents.openAppSettings(context) }) {
-                Text("Открыть настройки приложения")
+                Text("Настройки приложения")
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-                val canExact = am.canScheduleExactAlarms()
-                if (!canExact) {
-                    Spacer(Modifier.height(8.dp))
+                if (!am.canScheduleExactAlarms()) {
                     Button(
                         onClick = {
                             try {
@@ -113,50 +130,30 @@ fun MoreScreen(
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Разрешить точные будильники (расписание)") }
+                    ) { Text("Разрешить точные будильники") }
                 }
             }
+            Spacer(Modifier.height(6.dp))
+            ChecklistRow("Root / Magisk", if (hasSu || magisk) "обнаружен" else "не нужен для мягкого режима")
         }
 
-        Section("Root и Magisk (кнопки-навигаторы)") {
+        Section("Мягкая подмена") {
             Text(
-                "Кнопка не включает root сама — ведёт туда, где вы или друг сможете его настроить.",
+                "Без root. Система отдаёт приложениям координаты из «Гуляй, точка!». " +
+                    "Подходит для карт, навигации и большинства сервисов.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = {
-                    SetupIntents.openUrl(
-                        context,
-                        "https://github.com/topjohnwu/Magisk#readme",
-                    )
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Как получить root (Magisk) — гайд") }
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = {
-                    SetupIntents.openPackageOrStore(
-                        context,
-                        "com.topjohnwu.magisk",
-                        "https://github.com/topjohnwu/Magisk/releases",
-                    )
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (magisk) "Открыть Magisk" else "Установить / открыть Magisk") }
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = {
-                    SetupIntents.openUrl(context, "https://github.com/LSPosed/LSPosed/releases")
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Открыть / скачать LSPosed") }
+            Text(
+                "Если точка не меняется — проверьте, что в параметрах разработчика выбрано именно это приложение.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
 
-        Section("Hide Mock для соцсетей") {
+        Section("Жёсткая подмена") {
             Text(
-                "Если Instagram / Telegram / WhatsApp / MAX / рабочее приложение видит флаг mock — " +
-                    "установите HideMockLocation и отметьте пакеты ниже в scope модуля.",
+                "Нужна, если приложение видит флаг mock и отказывается работать. " +
+                    "Потребуются root, Magisk, LSPosed и модуль Hide Mock.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(8.dp))
@@ -168,34 +165,202 @@ fun MoreScreen(
                     )
                 },
                 modifier = Modifier.fillMaxWidth(),
-                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Park),
-            ) { Text("Установить Hide Mock (GitHub)") }
-            Spacer(Modifier.height(10.dp))
-            Text("Пресеты соцсетей", style = MaterialTheme.typography.titleMedium)
-            SocialPresets.all.forEach { preset ->
-                val checked = preset.packages.any { it in selectedPackages }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = checked,
-                        onCheckedChange = { on ->
-                            val next = selectedPackages.toMutableSet()
-                            if (on) next += preset.packages else next.removeAll(preset.packages.toSet())
-                            onPackagesChange(next)
-                        },
-                    )
-                    Text(preset.title)
-                }
-            }
+                colors = ButtonDefaults.buttonColors(containerColor = Park),
+            ) { Text("Скачать Hide Mock") }
+            Spacer(Modifier.height(6.dp))
             Text(
-                "Запасные мощные решения: XposedFakeLocation, Geoshift, AnyDoor — если Hide Mock мало.",
+                "Отметьте приложения ниже — это список для scope модуля Hide Mock. " +
+                    "Сама подмена по-прежнему идёт из «Гуляй, точка!».",
                 style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(top = 8.dp),
             )
+            Spacer(Modifier.height(8.dp))
+
+            CategorySubmenu(
+                category = HideCategory.MESSENGERS,
+                expanded = openMessengers,
+                onToggle = { openMessengers = !openMessengers },
+                selectedPackages = selectedPackages,
+                onPackagesChange = onPackagesChange,
+            )
+            CategorySubmenu(
+                category = HideCategory.MAPS,
+                expanded = openMaps,
+                onToggle = { openMaps = !openMaps },
+                selectedPackages = selectedPackages,
+                onPackagesChange = onPackagesChange,
+            )
+            CategorySubmenu(
+                category = HideCategory.WORK,
+                expanded = openWork,
+                onToggle = { openWork = !openWork },
+                selectedPackages = selectedPackages,
+                onPackagesChange = onPackagesChange,
+            )
+            CategorySubmenu(
+                category = HideCategory.SOCIAL,
+                expanded = openSocial,
+                onToggle = { openSocial = !openSocial },
+                selectedPackages = selectedPackages,
+                onPackagesChange = onPackagesChange,
+            )
+        }
+
+        ExpandableCard(
+            title = "Root, Magisk, LSPosed",
+            subtitle = if (hasSu || magisk) "окружение найдено" else "только если нужен жёсткий режим",
+            expanded = openRoot,
+            onToggle = { openRoot = !openRoot },
+        ) {
+            Text(
+                "Кнопки только открывают гайды и приложения — root не включается автоматически.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = {
+                    SetupIntents.openUrl(context, "https://github.com/topjohnwu/Magisk#readme")
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Гайд Magisk / root") }
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = {
+                    SetupIntents.openPackageOrStore(
+                        context,
+                        "com.topjohnwu.magisk",
+                        "https://github.com/topjohnwu/Magisk/releases",
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(if (magisk) "Открыть Magisk" else "Установить Magisk") }
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = {
+                    SetupIntents.openUrl(context, "https://github.com/LSPosed/LSPosed/releases")
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Скачать LSPosed") }
             TextButton(
                 onClick = {
                     SetupIntents.openUrl(context, "https://github.com/noobexon1/XposedFakeLocation")
                 },
-            ) { Text("XposedFakeLocation на GitHub") }
+            ) { Text("Альтернатива: XposedFakeLocation") }
+        }
+
+        Spacer(Modifier.height(24.dp))
+        Text(
+            "Гуляй, точка! · системная подмена по расписанию",
+            style = MaterialTheme.typography.bodyMedium,
+            color = Ink.copy(alpha = 0.45f),
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun CategorySubmenu(
+    category: HideCategory,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    selectedPackages: Set<String>,
+    onPackagesChange: (Set<String>) -> Unit,
+) {
+    val count = HideMockCatalog.selectedCount(category, selectedPackages)
+    val total = HideMockCatalog.byCategory(category).size
+    ExpandableCard(
+        title = category.title,
+        subtitle = if (count > 0) "выбрано $count из $total" else category.subtitle,
+        expanded = expanded,
+        onToggle = onToggle,
+    ) {
+        val presets = HideMockCatalog.byCategory(category)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TextButton(
+                onClick = {
+                    val next = selectedPackages.toMutableSet()
+                    presets.forEach { next += it.packages }
+                    onPackagesChange(next)
+                },
+            ) { Text("Выбрать все") }
+            TextButton(
+                onClick = {
+                    val next = selectedPackages.toMutableSet()
+                    presets.forEach { next.removeAll(it.packages.toSet()) }
+                    onPackagesChange(next)
+                },
+            ) { Text("Снять все") }
+        }
+        presets.forEach { preset ->
+            val checked = preset.packages.any { it in selectedPackages }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        val next = selectedPackages.toMutableSet()
+                        if (checked) next.removeAll(preset.packages.toSet())
+                        else next += preset.packages
+                        onPackagesChange(next)
+                    }
+                    .padding(vertical = 2.dp),
+            ) {
+                Checkbox(
+                    checked = checked,
+                    onCheckedChange = { on ->
+                        val next = selectedPackages.toMutableSet()
+                        if (on) next += preset.packages else next.removeAll(preset.packages.toSet())
+                        onPackagesChange(next)
+                    },
+                )
+                Text(preset.title, style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpandableCard(
+    title: String,
+    subtitle: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Spacer(Modifier.height(10.dp))
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Surface, RoundedCornerShape(16.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .padding(vertical = 8.dp, horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium)
+            }
+            Icon(
+                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = if (expanded) "Свернуть" else "Развернуть",
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            Column(Modifier.padding(bottom = 8.dp, start = 4.dp, end = 4.dp)) {
+                content()
+            }
         }
     }
 }
@@ -212,6 +377,19 @@ private fun Section(title: String, content: @Composable () -> Unit) {
     ) {
         Text(title, style = MaterialTheme.typography.titleLarge)
         content()
+    }
+}
+
+@Composable
+private fun StepRow(num: String, text: String) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(num, style = MaterialTheme.typography.titleMedium, color = River)
+        Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
     }
 }
 

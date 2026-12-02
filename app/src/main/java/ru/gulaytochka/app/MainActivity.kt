@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
             result[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
             FakeGpsService.hasLocationPermission(this)
         vm.statusMessage.value = if (granted) {
-            "Геолокация выдана. Теперь: Developer options → mock location app → Гуляй, точка!"
+            "Геолокация выдана. В параметрах разработчика выберите «Гуляй, точка!» для фиктивных местоположений."
         } else {
             "Без геолокации подмена не запустится"
         }
@@ -171,7 +171,7 @@ class MainActivity : ComponentActivity() {
                                     selected = tab == 3,
                                     onClick = { tab = 3 },
                                     icon = { Icon(Icons.Default.MoreHoriz, null) },
-                                    label = { Text("Ещё") },
+                                    label = { Text("Настройки") },
                                 )
                             }
                         },

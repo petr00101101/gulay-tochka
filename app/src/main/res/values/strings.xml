@@ -3,5 +3,5 @@
     <string name="app_name">Гуляй, точка!</string>
     <string name="notification_channel">Подмена геопозиции</string>
     <string name="notification_title">Гуляй, точка!</string>
-    <string name="splash_tagline">где вы для приложений</string>
+    <string name="splash_tagline">Где вас видят приложения</string>
 </resources>

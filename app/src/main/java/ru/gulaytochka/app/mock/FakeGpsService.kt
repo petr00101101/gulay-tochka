@@ -127,10 +127,9 @@ class FakeGpsService : Service() {
                     delay(2_000) // slower = kinder to emulator
                 } else {
                     failStreak++
-                    updateNotification("Нужен mock location app в Developer options")
+                    updateNotification("Выберите Гуляй, точка! в параметрах разработчика")
                     if (failStreak >= 5) {
-                        // Stop hammering a broken emulator/provider setup
-                        updateNotification("Подмена остановлена — настройте mock app")
+                        updateNotification("Подмена остановлена — настройте параметры разработчика")
                         delay(400)
                         stopEverything()
                         return@launch

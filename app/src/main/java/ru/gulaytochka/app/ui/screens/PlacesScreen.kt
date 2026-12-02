@@ -66,7 +66,7 @@ fun PlacesScreen(
         }
         if (places.isEmpty()) {
             Text(
-                "Пока пусто. Добавьте адрес через карту, поиск или координаты.",
+                "Пока нет адресов. Добавьте точку через поиск, карту или координаты.",
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(20.dp),
             )

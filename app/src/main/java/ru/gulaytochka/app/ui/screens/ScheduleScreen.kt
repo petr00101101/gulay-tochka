@@ -84,7 +84,7 @@ fun ScheduleScreen(
             modifier = Modifier.padding(horizontal = 20.dp),
         )
         Text(
-            "Несколько слотов за день. При пересечении побеждает более поздний старт.",
+            "Несколько слотов в день. При пересечении действует тот, что начинается позже.",
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
         )
@@ -102,7 +102,7 @@ fun ScheduleScreen(
                         .padding(16.dp),
                 ) {
                     if (places.isEmpty()) {
-                        Text("Сначала добавьте адрес во вкладке «Адреса»")
+                        Text("Сначала добавьте адрес на вкладке «Адреса»")
                     } else {
                         Box {
                             val selected = places.find { it.id == placeId }
