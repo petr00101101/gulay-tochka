@@ -237,12 +237,18 @@ object ScheduleAlarms {
             if ((mask shr bit) and 1 == 1) return target
         }
 
-        return Calendar.getInstance().apply {
-            add(Calendar.DAY_OF_YEAR, 1)
-            set(Calendar.HOUR_OF_DAY, clamped / 60)
-            set(Calendar.MINUTE, clamped % 60)
-            set(Calendar.SECOND, 1)
-            set(Calendar.MILLISECOND, 0)
+        // Fallback: next calendar day that matches mask (should rarely hit)
+        for (offset in 1..14) {
+            val target = Calendar.getInstance().apply {
+                add(Calendar.DAY_OF_YEAR, offset)
+                set(Calendar.HOUR_OF_DAY, clamped / 60)
+                set(Calendar.MINUTE, clamped % 60)
+                set(Calendar.SECOND, 1)
+                set(Calendar.MILLISECOND, 0)
+            }
+            val bit = ScheduleEvaluator.dayBit(target)
+            if ((mask shr bit) and 1 == 1) return target
         }
+        return Calendar.getInstance().apply { add(Calendar.HOUR_OF_DAY, 1) }
     }
 }

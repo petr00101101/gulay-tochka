@@ -185,7 +185,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onPermissionsResult(hasLocation: Boolean, hasNotifications: Boolean) {
         locationGrantedHint(hasLocation, hasNotifications)
-        refreshSetupHints()
+        // Same sync as resume — cold start often grants perms after first onResume skipped FGS
+        if (hasLocation) {
+            onActivityResumed()
+        } else {
+            refreshSetupHints()
+        }
     }
 
     private fun locationGrantedHint(hasLocation: Boolean, hasNotifications: Boolean) {
