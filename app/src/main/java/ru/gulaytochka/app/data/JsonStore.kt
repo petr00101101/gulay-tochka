@@ -19,7 +19,24 @@ class JsonStore(context: Context) {
     val data: StateFlow<AppData> = _data.asStateFlow()
 
     private fun load(): AppData {
-        if (!file.exists()) return AppData()
+        if (!file.exists()) {
+            // First launch: seed a Moscow demo place so the app is usable immediately
+            val seed = AppData(
+                places = listOf(
+                    PlaceEntity(
+                        id = 1,
+                        name = "Красная площадь",
+                        address = "Москва, Красная площадь",
+                        lat = 55.7539,
+                        lng = 37.6208,
+                        regionKey = "msk",
+                    ),
+                ),
+                nextPlaceId = 2,
+            )
+            runCatching { file.writeText(json.encodeToString(seed)) }
+            return seed
+        }
         return runCatching { json.decodeFromString<AppData>(file.readText()) }.getOrElse { AppData() }
     }
 

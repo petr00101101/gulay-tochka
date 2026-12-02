@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
@@ -39,15 +40,16 @@ class FakeGpsService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                stopInternal(fromStart = false)
+                stopEverything()
                 return START_NOT_STICKY
             }
             else -> {
                 if (!hasLocationPermission(this)) {
-                    promoteThenStop("Нужно разрешение геолокации")
+                    Log.w(TAG, "No location permission")
+                    stopSelf()
                     return START_NOT_STICKY
                 }
-                if (!startAsForeground("Запуск…")) {
+                if (!enterForeground("Гуляй, точка! работает")) {
                     stopSelf()
                     return START_NOT_STICKY
                 }
@@ -57,67 +59,60 @@ class FakeGpsService : Service() {
         return START_STICKY
     }
 
-    private fun promoteThenStop(message: String) {
-        // Must call startForeground after startForegroundService, even on failure path.
-        startAsForeground(message)
-        scope.launch {
-            delay(1500)
-            stopInternal(fromStart = true)
-        }
-    }
-
-    private fun startAsForeground(text: String): Boolean {
-        val notification = buildNotification(text)
+    private fun enterForeground(text: String): Boolean {
         return try {
-            when {
-                Build.VERSION.SDK_INT >= 34 && hasLocationPermission(this) -> {
-                    startForeground(
-                        NOTIF_ID,
-                        notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
-                    )
-                }
-                Build.VERSION.SDK_INT >= 34 -> {
-                    startForeground(
-                        NOTIF_ID,
-                        notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE,
-                    )
-                }
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
-                    startForeground(
-                        NOTIF_ID,
-                        notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
-                    )
-                }
-                else -> startForeground(NOTIF_ID, notification)
+            val notification = buildNotification(text)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIF_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
+                )
+            } else {
+                startForeground(NOTIF_ID, notification)
             }
             true
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.e(TAG, "startForeground failed", e)
             false
         }
     }
 
     private fun startLoop() {
         if (loopJob?.isActive == true) return
+        engine.resetDenied()
         loopJob = scope.launch {
+            var failStreak = 0
             while (isActive) {
                 val target = resolveTarget()
                 if (target == null) {
-                    engine.shutdown()
-                    updateNotification("Ожидание слота расписания")
-                } else {
-                    val ok = engine.push(target.lat, target.lng)
+                    updateNotification("Ожидание слота / точки")
+                    delay(2_000)
+                    continue
+                }
+                val ok = try {
+                    engine.push(target.lat, target.lng)
+                } catch (e: Exception) {
+                    Log.e(TAG, "push crash guarded", e)
+                    false
+                }
+                if (ok) {
+                    failStreak = 0
                     val until = target.untilMinutes
                         ?.let { " до ${ScheduleEvaluator.formatMinutes(it)}" }
                         .orEmpty()
-                    updateNotification(
-                        if (ok) "Сейчас: ${target.label}$until"
-                        else "Выберите mock app в параметрах разработчика",
-                    )
+                    updateNotification("Сейчас: ${target.label}$until")
+                    delay(2_000) // slower = kinder to emulator
+                } else {
+                    failStreak++
+                    updateNotification("Нужен mock location app в Developer options")
+                    if (failStreak >= 5) {
+                        // Stop hammering a broken emulator/provider setup
+                        updateNotification("Подмена остановлена — настройте mock app")
+                        break
+                    }
+                    delay(3_000)
                 }
-                delay(1000)
             }
         }
     }
@@ -139,7 +134,7 @@ class FakeGpsService : Service() {
         return ScheduleEvaluator.pickActive(app.container.schedules.enabledWithPlaces())
     }
 
-    private fun stopInternal(fromStart: Boolean) {
+    private fun stopEverything() {
         loopJob?.cancel()
         loopJob = null
         try {
@@ -171,8 +166,11 @@ class FakeGpsService : Service() {
     }
 
     private fun updateNotification(text: String) {
-        val nm = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
-        nm.notify(NOTIF_ID, buildNotification(text))
+        try {
+            val nm = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
+            nm.notify(NOTIF_ID, buildNotification(text))
+        } catch (_: Exception) {
+        }
     }
 
     override fun onDestroy() {
@@ -188,6 +186,7 @@ class FakeGpsService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        private const val TAG = "FakeGpsService"
         const val ACTION_STOP = "ru.gulaytochka.app.STOP_FAKE_GPS"
         private const val NOTIF_ID = 42
 
@@ -207,15 +206,17 @@ class FakeGpsService : Service() {
                     context.startService(i)
                 }
                 true
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.e(TAG, "start failed", e)
                 false
             }
         }
 
         fun stop(context: Context) {
-            val i = Intent(context, FakeGpsService::class.java).setAction(ACTION_STOP)
             try {
-                context.startService(i)
+                context.startService(
+                    Intent(context, FakeGpsService::class.java).setAction(ACTION_STOP),
+                )
             } catch (_: Exception) {
             }
         }

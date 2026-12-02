@@ -20,6 +20,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,9 +69,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         locationGranted.value = FakeGpsService.hasLocationPermission(this)
-        if (!locationGranted.value) {
-            requestNeededPermissions()
-        }
+        // Request permissions after first frame — avoids startup races with splash
 
         setContent {
             GulayTheme {
@@ -86,6 +85,12 @@ class MainActivity : ComponentActivity() {
 
                 var tab by remember { mutableStateOf(0) }
                 var editingPlace by remember { mutableStateOf(false) }
+
+                LaunchedEffect(Unit) {
+                    if (!FakeGpsService.hasLocationPermission(this@MainActivity)) {
+                        requestNeededPermissions()
+                    }
+                }
 
                 if (editingPlace) {
                     PlaceEditorScreen(

@@ -2,55 +2,50 @@ package ru.gulaytochka.app.mock
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.location.Criteria
 import android.location.Location
 import android.location.LocationManager
-import android.location.provider.ProviderProperties
 import android.os.Build
 import android.os.SystemClock
+import android.util.Log
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
+/**
+ * Stable mock injector for emulators and devices.
+ * Uses only GPS + NETWORK — fused often crashes API 35+ emulator hardware services.
+ */
 class FakeGpsEngine(context: Context) {
     private val locationManager =
         context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
 
-    private val providers = buildList {
-        add(LocationManager.GPS_PROVIDER)
-        add(LocationManager.NETWORK_PROVIDER)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            add("fused")
-        }
-    }
+    private val providers = listOf(
+        LocationManager.GPS_PROVIDER,
+        LocationManager.NETWORK_PROVIDER,
+    )
 
-    private var installed = false
+    private var ready = false
+    private var denied = false
     private var tick = 0
 
     @SuppressLint("WrongConstant")
-    fun ensureProviders() {
-        if (installed) return
+    @Synchronized
+    fun ensureProviders(): Boolean {
+        if (denied) return false
+        if (ready) return true
+
+        var okCount = 0
         providers.forEach { name ->
             try {
-                locationManager.removeTestProvider(name)
-            } catch (_: Exception) {
-            }
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    locationManager.addTestProvider(
-                        name,
-                        ProviderProperties.Builder()
-                            .setHasNetworkRequirement(false)
-                            .setHasSatelliteRequirement(name == LocationManager.GPS_PROVIDER)
-                            .setHasCellRequirement(false)
-                            .setHasMonetaryCost(false)
-                            .setHasAltitudeSupport(true)
-                            .setHasSpeedSupport(true)
-                            .setHasBearingSupport(true)
-                            .setPowerUsage(ProviderProperties.POWER_USAGE_LOW)
-                            .setAccuracy(ProviderProperties.ACCURACY_FINE)
-                            .build(),
-                    )
-                } else {
+                // Do not remove existing provider every time — thrashing kills emulators.
+                val exists = try {
+                    locationManager.allProviders.contains(name) &&
+                        locationManager.isProviderEnabled(name)
+                } catch (_: Exception) {
+                    false
+                }
+                if (!exists) {
                     @Suppress("DEPRECATION")
                     locationManager.addTestProvider(
                         name,
@@ -61,29 +56,48 @@ class FakeGpsEngine(context: Context) {
                         true,
                         true,
                         true,
-                        android.location.Criteria.POWER_LOW,
-                        android.location.Criteria.ACCURACY_FINE,
+                        Criteria.POWER_LOW,
+                        Criteria.ACCURACY_FINE,
                     )
                 }
                 locationManager.setTestProviderEnabled(name, true)
-                installed = true
-            } catch (_: SecurityException) {
-                // Not selected as mock location app
-            } catch (_: IllegalArgumentException) {
+                okCount++
+            } catch (se: SecurityException) {
+                Log.w(TAG, "Mock location not allowed for $name", se)
+                denied = true
+                return false
+            } catch (e: IllegalArgumentException) {
+                // Provider may already exist as test provider
+                try {
+                    locationManager.setTestProviderEnabled(name, true)
+                    okCount++
+                } catch (se: SecurityException) {
+                    denied = true
+                    return false
+                } catch (_: Exception) {
+                    Log.w(TAG, "Cannot enable $name", e)
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "ensureProviders $name failed", e)
             }
         }
+        ready = okCount > 0
+        return ready
     }
 
-    /** @return false if mock location app is not allowed */
+    /** @return false if mock app not selected / providers unavailable */
+    @Synchronized
     fun push(lat: Double, lng: Double): Boolean {
-        ensureProviders()
-        if (!installed) return false
+        if (!ensureProviders()) return false
         tick++
-        val jitterMeters = 1.2 + Random.nextDouble() * 2.5
+
+        // Very light jitter — heavy fused/jitter loops glitch emulators
+        val jitterMeters = 0.4 + Random.nextDouble() * 0.8
         val angle = (tick % 360) * Math.PI / 180.0
         val dLat = (jitterMeters * cos(angle)) / 111_320.0
-        val dLng = (jitterMeters * sin(angle)) / (111_320.0 * cos(Math.toRadians(lat)).coerceAtLeast(0.2))
-        val accuracy = (3f + Random.nextDouble(0.0, 4.0)).toFloat()
+        val dLng = (jitterMeters * sin(angle)) /
+            (111_320.0 * cos(Math.toRadians(lat)).coerceAtLeast(0.2))
+
         val now = System.currentTimeMillis()
         val elapsed = SystemClock.elapsedRealtimeNanos()
         var anyOk = false
@@ -92,41 +106,51 @@ class FakeGpsEngine(context: Context) {
             val loc = Location(name).apply {
                 latitude = lat + dLat
                 longitude = lng + dLng
-                altitude = 150.0 + Random.nextDouble(-2.0, 2.0)
-                this.accuracy = if (name == LocationManager.NETWORK_PROVIDER) accuracy + 8f else accuracy
-                speed = Random.nextDouble(0.0, 0.35).toFloat()
-                bearing = Random.nextDouble(0.0, 360.0).toFloat()
+                altitude = 155.0
+                accuracy = if (name == LocationManager.NETWORK_PROVIDER) 12f else 4f
+                speed = 0f
+                bearing = 0f
                 time = now
                 elapsedRealtimeNanos = elapsed
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    bearingAccuracyDegrees = 12f
-                    speedAccuracyMetersPerSecond = 0.4f
-                    verticalAccuracyMeters = 4f
+                    bearingAccuracyDegrees = 5f
+                    speedAccuracyMetersPerSecond = 0.5f
+                    verticalAccuracyMeters = 3f
                 }
             }
             try {
                 locationManager.setTestProviderLocation(name, loc)
                 anyOk = true
-            } catch (_: SecurityException) {
-                installed = false
-            } catch (_: IllegalArgumentException) {
-                installed = false
+            } catch (se: SecurityException) {
+                Log.w(TAG, "push denied", se)
+                denied = true
+                ready = false
+            } catch (e: Exception) {
+                Log.w(TAG, "push failed for $name", e)
+                ready = false
             }
         }
         return anyOk
     }
 
+    @Synchronized
     fun shutdown() {
         providers.forEach { name ->
             try {
                 locationManager.setTestProviderEnabled(name, false)
             } catch (_: Exception) {
             }
-            try {
-                locationManager.removeTestProvider(name)
-            } catch (_: Exception) {
-            }
+            // Intentionally do NOT removeTestProvider — removal storms crash emulators.
         }
-        installed = false
+        ready = false
+        // keep denied flag so we don't spam retries after user denies mock app
+    }
+
+    fun resetDenied() {
+        denied = false
+    }
+
+    companion object {
+        private const val TAG = "FakeGpsEngine"
     }
 }
