@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.GulayTochka" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@color/fog</item>
+        <item name="android:navigationBarColor">@color/fog</item>
+        <item name="android:windowBackground">@color/fog</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="Theme.GulayTochka.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/fog</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_mark</item>
+        <item name="postSplashScreenTheme">@style/Theme.GulayTochka</item>
+    </style>
+</resources>

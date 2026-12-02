@@ -1,0 +1,201 @@
+package ru.gulaytochka.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import ru.gulaytochka.app.geo.GeoHit
+import ru.gulaytochka.app.geo.Region
+import ru.gulaytochka.app.ui.components.OsmMap
+import ru.gulaytochka.app.ui.theme.Fog
+import ru.gulaytochka.app.ui.theme.River
+import ru.gulaytochka.app.ui.theme.Surface
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PlaceEditorScreen(
+    hits: List<GeoHit>,
+    searching: Boolean,
+    reverseLabel: String?,
+    onSearch: (String, Region) -> Unit,
+    onReverse: (Double, Double) -> Unit,
+    onSave: (name: String, address: String, lat: Double, lng: Double, regionKey: String) -> Unit,
+    onBack: () -> Unit,
+    parseCoords: (String) -> Pair<Double, Double>?,
+    inCoverage: (Double, Double) -> Boolean,
+) {
+    var tab by remember { mutableIntStateOf(1) }
+    var region by remember { mutableStateOf(Region.MOSCOW) }
+    var name by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
+    var coordsRaw by remember { mutableStateOf("") }
+    var lat by remember { mutableDoubleStateOf(region.centerLat) }
+    var lng by remember { mutableDoubleStateOf(region.centerLng) }
+    var address by remember { mutableStateOf("") }
+
+    LaunchedEffect(reverseLabel) {
+        if (!reverseLabel.isNullOrBlank()) address = reverseLabel
+    }
+    LaunchedEffect(region) {
+        lat = region.centerLat
+        lng = region.centerLng
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Fog)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+    ) {
+        TextButton(onClick = onBack) { Text("← Назад") }
+        Text("Новый адрес", style = MaterialTheme.typography.headlineMedium)
+        Text("Ищем в Москве, МО и Владимирской области", style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Region.entries.forEach { r ->
+                FilterChip(
+                    selected = region == r,
+                    onClick = { region = r },
+                    label = { Text(r.title) },
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        TabRow(selectedTabIndex = tab, containerColor = Surface) {
+            listOf("Поиск", "Карта", "Координаты").forEachIndexed { i, title ->
+                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) })
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        when (tab) {
+            0 -> {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Улица, дом…") },
+                    singleLine = true,
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = { onSearch(query, region) }, enabled = !searching) {
+                    Text(if (searching) "Ищем…" else "Найти")
+                }
+                hits.forEach { hit ->
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp)
+                            .background(Surface, RoundedCornerShape(12.dp))
+                            .clickable {
+                                lat = hit.lat
+                                lng = hit.lng
+                                address = hit.displayName
+                            }
+                            .padding(12.dp),
+                    ) {
+                        Text(hit.displayName, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+            1 -> {
+                OsmMap(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(320.dp)
+                        .background(Surface, RoundedCornerShape(16.dp)),
+                    centerLat = region.centerLat,
+                    centerLng = region.centerLng,
+                    pinLat = lat,
+                    pinLng = lng,
+                    onMapClick = { la, ln ->
+                        lat = la
+                        lng = ln
+                        onReverse(la, ln)
+                    },
+                )
+                Text(
+                    address.ifBlank { "%.5f, %.5f".format(lat, lng) },
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            else -> {
+                OutlinedTextField(
+                    value = coordsRaw,
+                    onValueChange = { coordsRaw = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("55.7558, 37.6173") },
+                    singleLine = true,
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = {
+                    val p = parseCoords(coordsRaw)
+                    if (p != null) {
+                        lat = p.first
+                        lng = p.second
+                        onReverse(p.first, p.second)
+                    }
+                }) { Text("Применить координаты") }
+                if (coordsRaw.isNotBlank() && parseCoords(coordsRaw) == null) {
+                    Text("Не распознал координаты", color = MaterialTheme.colorScheme.error)
+                } else if (parseCoords(coordsRaw) != null && !inCoverage(lat, lng)) {
+                    Text("Координаты вне зоны Москва/МО/Владимирская — всё равно можно сохранить")
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Название (Адрес 1, Офис…)") },
+            singleLine = true,
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = address,
+            onValueChange = { address = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Адрес") },
+        )
+        Spacer(Modifier.height(16.dp))
+        Button(
+            onClick = {
+                onSave(name, address.ifBlank { "%.5f, %.5f".format(lat, lng) }, lat, lng, region.key)
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = River),
+        ) {
+            Text("Сохранить адрес")
+        }
+    }
+}

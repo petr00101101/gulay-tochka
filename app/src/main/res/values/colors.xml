@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="fog">#E7EDF2</color>
+    <color name="ink">#141A22</color>
+    <color name="river">#1F6F8B</color>
+    <color name="signal">#E8A317</color>
+    <color name="park">#2F5D50</color>
+    <color name="line">#C5D0DA</color>
+    <color name="surface">#F7FAFC</color>
+    <color name="ic_launcher_background">#1F6F8B</color>
+</resources>

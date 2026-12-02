@@ -1,0 +1,95 @@
+package ru.gulaytochka.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import ru.gulaytochka.app.data.PlaceEntity
+import ru.gulaytochka.app.ui.theme.Fog
+import ru.gulaytochka.app.ui.theme.River
+import ru.gulaytochka.app.ui.theme.Surface
+
+@Composable
+fun PlacesScreen(
+    places: List<PlaceEntity>,
+    onAdd: () -> Unit,
+    onDelete: (PlaceEntity) -> Unit,
+    onPinNow: (PlaceEntity) -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Fog)
+            .padding(top = 20.dp),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Адреса", style = MaterialTheme.typography.headlineMedium)
+            FloatingActionButton(onClick = onAdd, containerColor = River) {
+                Icon(Icons.Default.Add, contentDescription = "Добавить", tint = androidx.compose.ui.graphics.Color.White)
+            }
+        }
+        if (places.isEmpty()) {
+            Text(
+                "Пока пусто. Добавьте адрес через карту, поиск или координаты.",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(20.dp),
+            )
+        }
+        LazyColumn(
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(places, key = { it.id }) { place ->
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Surface, RoundedCornerShape(18.dp))
+                        .padding(16.dp),
+                ) {
+                    Text(place.name, style = MaterialTheme.typography.titleMedium)
+                    Text(place.address, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "%.5f, %.5f".format(place.lat, place.lng),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Row {
+                        TextButton(onClick = { onPinNow(place) }) {
+                            Icon(Icons.Default.MyLocation, contentDescription = null)
+                            Text("  Сейчас здесь", modifier = Modifier.padding(start = 4.dp))
+                        }
+                        IconButton(onClick = { onDelete(place) }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Удалить")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

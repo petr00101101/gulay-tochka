@@ -1,0 +1,207 @@
+package ru.gulaytochka.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import ru.gulaytochka.app.data.PlaceEntity
+import ru.gulaytochka.app.data.ScheduleSlotEntity
+import ru.gulaytochka.app.domain.ScheduleEvaluator
+import ru.gulaytochka.app.ui.theme.Fog
+import ru.gulaytochka.app.ui.theme.River
+import ru.gulaytochka.app.ui.theme.Surface
+
+private val dayLabels = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun ScheduleScreen(
+    slots: List<ScheduleSlotEntity>,
+    places: List<PlaceEntity>,
+    onSave: (ScheduleSlotEntity) -> Unit,
+    onDelete: (Long) -> Unit,
+) {
+    var placeId by remember { mutableStateOf(places.firstOrNull()?.id ?: 0L) }
+    var daysMask by remember { mutableIntStateOf(0b11111) } // Mon-Fri
+    var startH by remember { mutableIntStateOf(9) }
+    var startM by remember { mutableIntStateOf(0) }
+    var endH by remember { mutableIntStateOf(18) }
+    var endM by remember { mutableIntStateOf(0) }
+    var placeMenu by remember { mutableStateOf(false) }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Fog)
+            .padding(top = 20.dp),
+    ) {
+        Text(
+            "Расписание",
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
+        Text(
+            "Несколько слотов за день. При пересечении побеждает более поздний старт.",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+        )
+
+        Column(
+            Modifier
+                .padding(16.dp)
+                .background(Surface, RoundedCornerShape(18.dp))
+                .padding(16.dp),
+        ) {
+            if (places.isEmpty()) {
+                Text("Сначала добавьте адрес во вкладке «Адреса»")
+            } else {
+                ExposedDropdownMenuBox(expanded = placeMenu, onExpandedChange = { placeMenu = it }) {
+                    val selected = places.find { it.id == placeId }
+                    OutlinedTextField(
+                        value = selected?.name ?: "Адрес",
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Адрес") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(placeMenu) },
+                        modifier = Modifier
+                            .menuAnchor()
+                            .fillMaxWidth(),
+                    )
+                    ExposedDropdownMenu(expanded = placeMenu, onDismissRequest = { placeMenu = false }) {
+                        places.forEach { p ->
+                            DropdownMenuItem(
+                                text = { Text(p.name) },
+                                onClick = {
+                                    placeId = p.id
+                                    placeMenu = false
+                                },
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    dayLabels.forEachIndexed { index, label ->
+                        val on = (daysMask shr index) and 1 == 1
+                        FilterChip(
+                            selected = on,
+                            onClick = {
+                                daysMask = if (on) daysMask and (1 shl index).inv() else daysMask or (1 shl index)
+                            },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TimeField("С", startH, startM, { startH = it }, { startM = it }, Modifier.weight(1f))
+                    TimeField("До", endH, endM, { endH = it }, { endM = it }, Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = {
+                        if (placeId == 0L) return@Button
+                        onSave(
+                            ScheduleSlotEntity(
+                                placeId = placeId,
+                                daysMask = daysMask,
+                                startMinutes = startH * 60 + startM,
+                                endMinutes = endH * 60 + endM,
+                                enabled = true,
+                            ),
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = River),
+                ) {
+                    Text("Добавить слот")
+                }
+            }
+        }
+
+        LazyColumn(
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(slots, key = { it.id }) { slot ->
+                val place = places.find { it.id == slot.placeId }
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Surface, RoundedCornerShape(16.dp))
+                        .padding(14.dp),
+                ) {
+                    Text(
+                        "${ScheduleEvaluator.formatMinutes(slot.startMinutes)} — ${ScheduleEvaluator.formatMinutes(slot.endMinutes)}",
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Text(place?.name ?: "Адрес #${slot.placeId}", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        dayLabels.filterIndexed { i, _ -> (slot.daysMask shr i) and 1 == 1 }.joinToString(" · "),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    TextButton(onClick = { onDelete(slot.id) }) { Text("Удалить") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimeField(
+    label: String,
+    hour: Int,
+    minute: Int,
+    onHour: (Int) -> Unit,
+    onMinute: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        Text(label, style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(
+                value = "%02d".format(hour),
+                onValueChange = { v -> v.toIntOrNull()?.coerceIn(0, 23)?.let(onHour) },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text("ч") },
+            )
+            OutlinedTextField(
+                value = "%02d".format(minute),
+                onValueChange = { v -> v.toIntOrNull()?.coerceIn(0, 59)?.let(onMinute) },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text("м") },
+            )
+        }
+    }
+}
