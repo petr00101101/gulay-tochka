@@ -39,6 +39,7 @@ import ru.gulaytochka.app.ui.components.OsmMap
 import ru.gulaytochka.app.ui.theme.Fog
 import ru.gulaytochka.app.ui.theme.River
 import ru.gulaytochka.app.ui.theme.Surface
+import ru.gulaytochka.app.util.Formatters
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -175,7 +176,7 @@ fun PlaceEditorScreen(
                     },
                 )
                 Text(
-                    address.ifBlank { "%.5f, %.5f".format(lat, lng) },
+                    address.ifBlank { Formatters.coords(lat, lng) },
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(top = 8.dp),
                 )
@@ -231,13 +232,13 @@ fun PlaceEditorScreen(
                     saveError = "Введите название или адрес"
                 } else {
                     saveError = null
-                    onSave(
-                        name,
-                        address.ifBlank { "%.5f, %.5f".format(lat, lng) },
-                        lat,
-                        lng,
-                        region.key,
-                    )
+                        onSave(
+                            name,
+                            address.ifBlank { Formatters.coords(lat, lng) },
+                            lat,
+                            lng,
+                            region.key,
+                        )
                 }
             },
             modifier = Modifier.fillMaxWidth(),

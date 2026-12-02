@@ -22,6 +22,7 @@ import ru.gulaytochka.app.geo.GeoHit
 import ru.gulaytochka.app.geo.Region
 import ru.gulaytochka.app.mock.FakeGpsService
 import ru.gulaytochka.app.mock.ScheduleAlarms
+import ru.gulaytochka.app.util.Formatters
 import ru.gulaytochka.app.util.MockStatus
 
 data class TodayUi(
@@ -178,7 +179,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun savePlace(name: String, address: String, lat: Double, lng: Double, regionKey: String, id: Long = 0) {
         viewModelScope.launch {
-            container.places.save(
+            val placeId = container.places.save(
                 PlaceEntity(
                     id = id,
                     name = name.ifBlank { address.take(40) },
@@ -188,6 +189,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     regionKey = regionKey,
                 ),
             )
+            // Keep manual pin coords in sync if this place is currently pinned
+            val snap = container.prefs.snapshot()
+            if (snap.manualActive && snap.manualPlaceId == placeId) {
+                container.prefs.setManualPin(
+                    active = true,
+                    placeId = placeId,
+                    lat = lat,
+                    lng = lng,
+                    label = name.ifBlank { address.take(40) },
+                )
+                FakeGpsService.refresh(getApplication())
+            }
             clearEditorState()
             rebuildToday()
         }
@@ -259,7 +272,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun reverse(lat: Double, lng: Double) {
         viewModelScope.launch {
             reverseLabel.value = container.nominatim.reverse(lat, lng)?.displayName
-                ?: "%.5f, %.5f".format(lat, lng)
+                ?: Formatters.coords(lat, lng)
         }
     }
 

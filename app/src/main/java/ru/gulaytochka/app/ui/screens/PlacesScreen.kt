@@ -29,6 +29,7 @@ import ru.gulaytochka.app.data.PlaceEntity
 import ru.gulaytochka.app.ui.theme.Fog
 import ru.gulaytochka.app.ui.theme.River
 import ru.gulaytochka.app.ui.theme.Surface
+import ru.gulaytochka.app.util.Formatters
 
 @Composable
 fun PlacesScreen(
@@ -76,7 +77,7 @@ fun PlacesScreen(
                     Text(place.name, style = MaterialTheme.typography.titleMedium)
                     Text(place.address, style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "%.5f, %.5f".format(place.lat, place.lng),
+                        Formatters.coords(place.lat, place.lng),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Row {

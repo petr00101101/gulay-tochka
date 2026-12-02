@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 import ru.gulaytochka.app.data.PlaceEntity
 import ru.gulaytochka.app.data.ScheduleSlotEntity
 import ru.gulaytochka.app.domain.ScheduleEvaluator
@@ -220,7 +221,7 @@ private fun TimeField(
         Text(label, style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(
-                value = "%02d".format(hour),
+                value = String.format(Locale.US, "%02d", hour),
                 onValueChange = { v ->
                     val digits = v.filter { it.isDigit() }.take(2)
                     if (digits.isEmpty()) onHour(0) else digits.toIntOrNull()?.coerceIn(0, 23)?.let(onHour)
@@ -230,7 +231,7 @@ private fun TimeField(
                 label = { Text("ч") },
             )
             OutlinedTextField(
-                value = "%02d".format(minute),
+                value = String.format(Locale.US, "%02d", minute),
                 onValueChange = { v ->
                     val digits = v.filter { it.isDigit() }.take(2)
                     if (digits.isEmpty()) onMinute(0) else digits.toIntOrNull()?.coerceIn(0, 59)?.let(onMinute)

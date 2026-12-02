@@ -105,8 +105,9 @@ object ScheduleEvaluator {
     }
 
     fun formatMinutes(m: Int): String {
-        val h = ((m % (24 * 60)) + 24 * 60) % (24 * 60) / 60
-        val min = ((m % (24 * 60)) + 24 * 60) % (24 * 60) % 60
-        return "%02d:%02d".format(h, min)
+        val normalized = ((m % (24 * 60)) + 24 * 60) % (24 * 60)
+        val h = normalized / 60
+        val min = normalized % 60
+        return String.format(java.util.Locale.US, "%02d:%02d", h, min)
     }
 }

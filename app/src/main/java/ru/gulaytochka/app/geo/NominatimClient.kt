@@ -1,12 +1,16 @@
 package ru.gulaytochka.app.geo
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 data class GeoHit(
@@ -21,6 +25,9 @@ class NominatimClient(
         .readTimeout(20, TimeUnit.SECONDS)
         .build(),
 ) {
+    private val gate = Mutex()
+    private var lastRequestAt = 0L
+
     suspend fun search(query: String, region: Region): List<GeoHit> = withContext(Dispatchers.IO) {
         if (query.isBlank()) return@withContext emptyList()
         val q = if (query.contains(region.queryPrefix, ignoreCase = true)) {
@@ -38,17 +45,19 @@ class NominatimClient(
             .addQueryParameter("viewbox", CoverageBox.viewboxParam())
             .addQueryParameter("bounded", "1")
             .build()
-        val body = execute(url.toString()) ?: return@withContext emptyList()
+        val body = executeThrottled(url.toString()) ?: return@withContext emptyList()
         return@withContext try {
             val arr = JSONArray(body)
             buildList {
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
+                    val lat = o.getString("lat").toDoubleOrNull() ?: continue
+                    val lng = o.getString("lon").toDoubleOrNull() ?: continue
                     add(
                         GeoHit(
                             displayName = o.optString("display_name"),
-                            lat = o.getString("lat").toDouble(),
-                            lng = o.getString("lon").toDouble(),
+                            lat = lat,
+                            lng = lng,
                         ),
                     )
                 }
@@ -60,12 +69,12 @@ class NominatimClient(
 
     suspend fun reverse(lat: Double, lng: Double): GeoHit? = withContext(Dispatchers.IO) {
         val url = "https://nominatim.openstreetmap.org/reverse".toHttpUrl().newBuilder()
-            .addQueryParameter("lat", lat.toString())
-            .addQueryParameter("lon", lng.toString())
+            .addQueryParameter("lat", String.format(Locale.US, "%.7f", lat))
+            .addQueryParameter("lon", String.format(Locale.US, "%.7f", lng))
             .addQueryParameter("format", "json")
             .addQueryParameter("accept-language", "ru")
             .build()
-        val body = execute(url.toString()) ?: return@withContext null
+        val body = executeThrottled(url.toString()) ?: return@withContext null
         try {
             val o = JSONObject(body)
             val name = o.optString("display_name").ifBlank { return@withContext null }
@@ -75,11 +84,18 @@ class NominatimClient(
         }
     }
 
+    private suspend fun executeThrottled(url: String): String? = gate.withLock {
+        val wait = 1100L - (System.currentTimeMillis() - lastRequestAt)
+        if (wait > 0) delay(wait)
+        lastRequestAt = System.currentTimeMillis()
+        execute(url)
+    }
+
     private fun execute(url: String): String? {
         return try {
             val req = Request.Builder()
                 .url(url)
-                .header("User-Agent", "GulayTochka/1.0 (Android; ru.gulaytochka.app)")
+                .header("User-Agent", "GulayTochka/1.0.3 (Android; ru.gulaytochka.app)")
                 .header("Accept", "application/json")
                 .header("Accept-Language", "ru")
                 .build()

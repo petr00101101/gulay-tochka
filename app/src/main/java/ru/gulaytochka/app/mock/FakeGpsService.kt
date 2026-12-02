@@ -79,7 +79,8 @@ class FakeGpsService : Service() {
     }
 
     private fun startLoop() {
-        if (loopJob?.isActive == true) return
+        // Restart so a fresh start after fixing mock-app selection clears fail streak
+        loopJob?.cancel()
         engine.resetDenied()
         loopJob = scope.launch {
             var failStreak = 0
@@ -184,8 +185,13 @@ class FakeGpsService : Service() {
 
     override fun onDestroy() {
         loopJob?.cancel()
+        loopJob = null
         try {
             engine.shutdown()
+        } catch (_: Exception) {
+        }
+        try {
+            stopForeground(STOP_FOREGROUND_REMOVE)
         } catch (_: Exception) {
         }
         scope.cancel()

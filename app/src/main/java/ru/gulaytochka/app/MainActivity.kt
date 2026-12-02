@@ -59,7 +59,10 @@ class MainActivity : ComponentActivity() {
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
-        val granted = result.values.any { it }
+        // Only location counts — notification-only grant must not look like success
+        val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            result[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
+            FakeGpsService.hasLocationPermission(this)
         vm.statusMessage.value = if (granted) {
             "Геолокация выдана. Теперь: Developer options → mock location app → Гуляй, точка!"
         } else {

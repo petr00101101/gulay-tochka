@@ -53,7 +53,14 @@ class JsonStore(context: Context) {
 
     private suspend fun mutate(transform: (AppData) -> AppData): AppData = mutex.withLock {
         val next = transform(_data.value)
-        runCatching { file.writeText(json.encodeToString(next)) }
+        runCatching {
+            val tmp = File(file.parentFile, "${file.name}.tmp")
+            tmp.writeText(json.encodeToString(next))
+            if (!tmp.renameTo(file)) {
+                file.writeText(tmp.readText())
+                tmp.delete()
+            }
+        }
         _data.value = next
         next
     }
