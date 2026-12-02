@@ -1,10 +1,12 @@
 package ru.gulaytochka.app
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,6 +33,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import ru.gulaytochka.app.geo.GeoIntentParser
 import ru.gulaytochka.app.mock.FakeGpsService
 import ru.gulaytochka.app.ui.AppViewModel
 import ru.gulaytochka.app.ui.screens.MoreScreen
@@ -63,13 +66,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private val locationGranted = mutableStateOf(false)
+    private val pendingGeo = mutableStateOf<Pair<Double, Double>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         locationGranted.value = FakeGpsService.hasLocationPermission(this)
-        // Request permissions after first frame — avoids startup races with splash
+        pendingGeo.value = GeoIntentParser.parse(intent)
 
         setContent {
             GulayTheme {
@@ -82,6 +86,7 @@ class MainActivity : ComponentActivity() {
                 val reverse by vm.reverseLabel.collectAsState()
                 val status by vm.statusMessage.collectAsState()
                 val hasLoc by locationGranted
+                val geo by pendingGeo
 
                 var tab by remember { mutableStateOf(0) }
                 var editingPlace by remember { mutableStateOf(false) }
@@ -92,19 +97,36 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                LaunchedEffect(geo) {
+                    if (geo != null) {
+                        editingPlace = true
+                        tab = 1
+                    }
+                }
+
+                BackHandler(enabled = editingPlace) {
+                    vm.clearEditorState()
+                    pendingGeo.value = null
+                    editingPlace = false
+                }
+
                 if (editingPlace) {
                     PlaceEditorScreen(
                         hits = hits,
                         searching = searching,
                         reverseLabel = reverse,
+                        initialLat = geo?.first,
+                        initialLng = geo?.second,
                         onSearch = vm::searchAddress,
                         onReverse = vm::reverse,
                         onSave = { name, address, lat, lng, regionKey ->
                             vm.savePlace(name, address, lat, lng, regionKey)
+                            pendingGeo.value = null
                             editingPlace = false
                         },
                         onBack = {
                             vm.clearEditorState()
+                            pendingGeo.value = null
                             editingPlace = false
                         },
                         parseCoords = vm::parseCoords,
@@ -153,7 +175,10 @@ class MainActivity : ComponentActivity() {
                                 )
                                 1 -> PlacesScreen(
                                     places = places,
-                                    onAdd = { editingPlace = true },
+                                    onAdd = {
+                                        pendingGeo.value = null
+                                        editingPlace = true
+                                    },
                                     onDelete = vm::deletePlace,
                                     onPinNow = vm::pinPlaceNow,
                                 )
@@ -173,6 +198,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingGeo.value = GeoIntentParser.parse(intent)
     }
 
     override fun onResume() {

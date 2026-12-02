@@ -57,6 +57,11 @@ fun OsmMap(
             }
             overlays.add(0, MapEventsOverlay(receiver))
             controller.setCenter(GeoPoint(centerLat, centerLng))
+            // Keep parent scroll from stealing map gestures
+            setOnTouchListener { v, _ ->
+                v.parent?.requestDisallowInterceptTouchEvent(true)
+                false
+            }
         }
     }
 

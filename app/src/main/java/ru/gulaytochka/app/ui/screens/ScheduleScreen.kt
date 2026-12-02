@@ -145,8 +145,8 @@ fun ScheduleScreen(
                     TimeField("С", startH, startM, { startH = it }, { startM = it }, Modifier.weight(1f))
                     TimeField("До", endH, endM, { endH = it }, { endM = it }, Modifier.weight(1f))
                 }
-                if (formError != null) {
-                    Text(formError!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
+                formError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
                 }
                 Spacer(Modifier.height(12.dp))
                 Button(

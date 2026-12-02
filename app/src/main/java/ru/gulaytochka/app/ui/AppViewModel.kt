@@ -245,10 +245,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             searching.value = true
             try {
-                val hits = container.nominatim.search(query, region)
-                searchHits.value = hits
-                if (query.isNotBlank() && hits.isEmpty()) {
-                    statusMessage.value = "Ничего не найдено — попробуйте другой запрос"
+                searchHits.value = if (query.isBlank()) {
+                    emptyList()
+                } else {
+                    container.nominatim.search(query, region)
                 }
             } finally {
                 searching.value = false

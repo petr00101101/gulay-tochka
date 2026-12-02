@@ -103,9 +103,15 @@ fun TodayScreen(
                 modifier = Modifier.padding(top = 8.dp),
             )
             if (!statusMessage.isNullOrBlank()) {
+                val blocking = statusMessage.contains("Нужно", ignoreCase = true) ||
+                    statusMessage.contains("Не удалось") ||
+                    statusMessage.contains("Без ") ||
+                    statusMessage.contains("не запустится") ||
+                    statusMessage.contains("Developer options") ||
+                    statusMessage.contains("mock location", ignoreCase = true)
                 Text(
                     text = statusMessage,
-                    color = MaterialTheme.colorScheme.error,
+                    color = if (blocking) MaterialTheme.colorScheme.error else Ink,
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(top = 10.dp),
                 )

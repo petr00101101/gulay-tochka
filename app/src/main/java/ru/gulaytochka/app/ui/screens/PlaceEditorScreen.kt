@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -45,6 +46,8 @@ fun PlaceEditorScreen(
     hits: List<GeoHit>,
     searching: Boolean,
     reverseLabel: String?,
+    initialLat: Double? = null,
+    initialLng: Double? = null,
     onSearch: (String, Region) -> Unit,
     onReverse: (Double, Double) -> Unit,
     onSave: (name: String, address: String, lat: Double, lng: Double, regionKey: String) -> Unit,
@@ -57,9 +60,24 @@ fun PlaceEditorScreen(
     var name by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var coordsRaw by remember { mutableStateOf("") }
-    var lat by remember { mutableDoubleStateOf(region.centerLat) }
-    var lng by remember { mutableDoubleStateOf(region.centerLng) }
+    var lat by remember {
+        mutableDoubleStateOf(initialLat ?: Region.MOSCOW.centerLat)
+    }
+    var lng by remember {
+        mutableDoubleStateOf(initialLng ?: Region.MOSCOW.centerLng)
+    }
     var address by remember { mutableStateOf("") }
+    var didSearch by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(initialLat, initialLng) {
+        if (initialLat != null && initialLng != null) {
+            lat = initialLat
+            lng = initialLng
+            tab = 1
+            onReverse(initialLat, initialLng)
+        }
+    }
 
     LaunchedEffect(reverseLabel) {
         if (!reverseLabel.isNullOrBlank()) address = reverseLabel
@@ -82,7 +100,6 @@ fun PlaceEditorScreen(
                     selected = region == r,
                     onClick = {
                         region = r
-                        // Move map to region center only when chip is tapped
                         lat = r.centerLat
                         lng = r.centerLng
                     },
@@ -107,8 +124,21 @@ fun PlaceEditorScreen(
                     singleLine = true,
                 )
                 Spacer(Modifier.height(8.dp))
-                Button(onClick = { onSearch(query, region) }, enabled = !searching) {
+                Button(
+                    onClick = {
+                        didSearch = true
+                        onSearch(query, region)
+                    },
+                    enabled = !searching && query.isNotBlank(),
+                ) {
                     Text(if (searching) "Ищем…" else "Найти")
+                }
+                if (didSearch && !searching && hits.isEmpty()) {
+                    Text(
+                        "Ничего не найдено — попробуйте другой запрос",
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
                 }
                 hits.forEach { hit ->
                     Column(
@@ -120,6 +150,7 @@ fun PlaceEditorScreen(
                                 lat = hit.lat
                                 lng = hit.lng
                                 address = hit.displayName
+                                tab = 1
                             }
                             .padding(12.dp),
                     ) {
@@ -164,6 +195,7 @@ fun PlaceEditorScreen(
                         lat = p.first
                         lng = p.second
                         onReverse(p.first, p.second)
+                        tab = 1
                     }
                 }) { Text("Применить координаты") }
                 if (coordsRaw.isNotBlank() && parseCoords(coordsRaw) == null) {
@@ -189,30 +221,27 @@ fun PlaceEditorScreen(
             label = { Text("Адрес") },
         )
         Spacer(Modifier.height(16.dp))
-        var saveError by remember { mutableStateOf<String?>(null) }
-        if (saveError != null) {
-            Text(saveError!!, color = MaterialTheme.colorScheme.error)
+        saveError?.let {
+            Text(it, color = MaterialTheme.colorScheme.error)
             Spacer(Modifier.height(8.dp))
         }
         Button(
             onClick = {
-                when {
-                    !inCoverage(lat, lng) && address.isBlank() && name.isBlank() ->
-                        saveError = "Укажите точку на карте или введите координаты"
-                    else -> {
-                        saveError = null
-                        onSave(
-                            name,
-                            address.ifBlank { "%.5f, %.5f".format(lat, lng) },
-                            lat,
-                            lng,
-                            region.key,
-                        )
-                    }
+                if (name.isBlank() && address.isBlank()) {
+                    saveError = "Введите название или адрес"
+                } else {
+                    saveError = null
+                    onSave(
+                        name,
+                        address.ifBlank { "%.5f, %.5f".format(lat, lng) },
+                        lat,
+                        lng,
+                        region.key,
+                    )
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = River),
+            colors = ButtonDefaults.buttonColors(containerColor = River),
         ) {
             Text("Сохранить адрес")
         }

@@ -216,10 +216,20 @@ class FakeGpsService : Service() {
 
         fun stop(context: Context) {
             try {
-                context.startService(
-                    Intent(context, FakeGpsService::class.java).setAction(ACTION_STOP),
-                )
+                // Prefer stopService — startService(ACTION_STOP) can fail in background on API 26+
+                val stopped = context.stopService(Intent(context, FakeGpsService::class.java))
+                if (!stopped) {
+                    context.startService(
+                        Intent(context, FakeGpsService::class.java).setAction(ACTION_STOP),
+                    )
+                }
             } catch (_: Exception) {
+                try {
+                    context.startService(
+                        Intent(context, FakeGpsService::class.java).setAction(ACTION_STOP),
+                    )
+                } catch (_: Exception) {
+                }
             }
         }
 
