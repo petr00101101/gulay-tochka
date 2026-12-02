@@ -6,10 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.util.Log
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import ru.gulaytochka.app.GulayApp
@@ -24,29 +20,12 @@ object ScheduleAlarms {
     private const val HOURLY_CODE = 999
 
     private val mutex = Mutex()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private data class Boundary(
         val minutes: Int,
         /** Calendar days when this wall-clock minute should fire (Mon=0…Sun=6). */
         val dayMask: Int,
     )
-
-    /** Fire-and-forget for UI paths. Receivers must use [rescheduleNow]. */
-    fun reschedule(context: Context) {
-        val appContext = context.applicationContext
-        scope.launch { rescheduleNow(appContext) }
-    }
-
-    fun cancel(context: Context) {
-        val appContext = context.applicationContext
-        scope.launch { cancelNow(appContext) }
-    }
-
-    fun ensureManualWatchdog(context: Context) {
-        val appContext = context.applicationContext
-        scope.launch { ensureManualWatchdogNow(appContext) }
-    }
 
     /**
      * Awaitable arming — call from Boot/Alarm/Time receivers inside WakeLock
@@ -80,10 +59,21 @@ object ScheduleAlarms {
 
         val snap2 = app.container.prefs.snapshot()
         if (!snap2.scheduleEnabled) {
+            // Race: schedule flipped off after cancelAll — keep manual watchdog
+            if (snap2.manualActive) {
+                scheduleHourly(appContext, am)
+            }
             return@withLock
         }
 
-        val timed = collectBoundaries(slots)
+        val liveSlots = app.container.schedules.enabledWithPlaces()
+        if (liveSlots.isEmpty()) {
+            scheduleHourly(appContext, am)
+            Log.i(TAG, "schedule on, slots cleared mid-arm — hourly only")
+            return@withLock
+        }
+
+        val timed = collectBoundaries(liveSlots)
             .map { boundary ->
                 boundary to nextOccurrence(boundary.minutes, boundary.dayMask).timeInMillis
             }

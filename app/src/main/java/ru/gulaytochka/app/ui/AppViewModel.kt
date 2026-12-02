@@ -113,6 +113,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             when {
                 snap.scheduleEnabled -> ScheduleAlarms.rescheduleNow(app)
                 snap.manualActive -> ScheduleAlarms.ensureManualWatchdogNow(app)
+                else -> ScheduleAlarms.cancelNow(app)
             }
             if (snap.scheduleEnabled || snap.manualActive) {
                 FakeGpsService.refresh(app)

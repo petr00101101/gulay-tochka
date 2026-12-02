@@ -62,6 +62,7 @@ import ru.gulaytochka.app.util.SetupIntents
 fun MoreScreen(
     selectedPackages: Set<String>,
     onPackagesChange: (Set<String>) -> Unit,
+    onPermissionsChanged: (Map<String, Boolean>) -> Unit = {},
 ) {
     val context = LocalContext.current
     val hasSu = remember { SetupIntents.hasSu() }
@@ -69,19 +70,7 @@ fun MoreScreen(
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
-        val loc = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        val notifOk = if (Build.VERSION.SDK_INT >= 33) {
-            result[Manifest.permission.POST_NOTIFICATIONS] == true
-        } else {
-            true
-        }
-        val msg = when {
-            loc && notifOk -> "Разрешения выданы"
-            loc -> "Геолокация есть — выдайте уведомления"
-            else -> "Без геолокации подмена не запустится"
-        }
-        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        onPermissionsChanged(result)
     }
 
     var openMessengers by remember { mutableStateOf(false) }

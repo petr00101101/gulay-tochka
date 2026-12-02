@@ -193,7 +193,7 @@ fun TodayScreen(
         }
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "Mock-приложение и жёсткая подмена — во вкладке «Настройки».",
+            text = "Приложение для фиктивных местоположений и жёсткая подмена — во вкладке «Настройки».",
             style = MaterialTheme.typography.bodyMedium,
             color = Mist,
             modifier = Modifier

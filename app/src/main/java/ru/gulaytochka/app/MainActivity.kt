@@ -161,12 +161,11 @@ class MainActivity : ComponentActivity() {
                                     regionKey,
                                     id = entity?.id ?: 0L,
                                 ) { ok ->
+                                    onFinished(ok)
                                     if (ok) {
                                         pendingGeo.value = null
                                         editingEntity = null
                                         editingPlace = false
-                                    } else {
-                                        onFinished(false)
                                     }
                                 }
                             },
@@ -253,6 +252,21 @@ class MainActivity : ComponentActivity() {
                                 else -> MoreScreen(
                                     selectedPackages = hidePkgs,
                                     onPackagesChange = vm::setHideMock,
+                                    onPermissionsChanged = { result ->
+                                        locationGranted.value =
+                                            FakeGpsService.hasLocationPermission(this@MainActivity)
+                                        val hasLoc = locationGranted.value
+                                        val hasNotif = if (Build.VERSION.SDK_INT >= 33) {
+                                            result[Manifest.permission.POST_NOTIFICATIONS] == true ||
+                                                ContextCompat.checkSelfPermission(
+                                                    this@MainActivity,
+                                                    Manifest.permission.POST_NOTIFICATIONS,
+                                                ) == PackageManager.PERMISSION_GRANTED
+                                        } else {
+                                            true
+                                        }
+                                        vm.onPermissionsResult(hasLoc, hasNotif)
+                                    },
                                 )
                             }
                         }
