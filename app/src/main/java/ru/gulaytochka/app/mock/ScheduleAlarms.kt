@@ -28,7 +28,7 @@ object ScheduleAlarms {
     )
 
     /**
-     * Awaitable arming — call from Boot/Alarm/Time receivers inside WakeLock
+     * Awaitable arming - call from Boot/Alarm/Time receivers inside WakeLock
      * so Doze cannot freeze work before AlarmManager commits.
      */
     suspend fun rescheduleNow(context: Context) = mutex.withLock {
@@ -51,7 +51,7 @@ object ScheduleAlarms {
         if (slots.isEmpty()) {
             cancelBoundaries(appContext, am)
             scheduleHourly(appContext, am)
-            Log.i(TAG, "schedule on, no slots — hourly watchdog only")
+            Log.i(TAG, "schedule on, no slots - hourly watchdog only")
             return@withLock
         }
 
@@ -59,7 +59,7 @@ object ScheduleAlarms {
 
         val snap2 = app.container.prefs.snapshot()
         if (!snap2.scheduleEnabled) {
-            // Race: schedule flipped off after cancelAll — keep manual watchdog
+            // Race: schedule flipped off after cancelAll - keep manual watchdog
             if (snap2.manualActive) {
                 scheduleHourly(appContext, am)
             }
@@ -69,7 +69,7 @@ object ScheduleAlarms {
         val liveSlots = app.container.schedules.enabledWithPlaces()
         if (liveSlots.isEmpty()) {
             scheduleHourly(appContext, am)
-            Log.i(TAG, "schedule on, slots cleared mid-arm — hourly only")
+            Log.i(TAG, "schedule on, slots cleared mid-arm - hourly only")
             return@withLock
         }
 
@@ -80,7 +80,7 @@ object ScheduleAlarms {
             .sortedBy { it.second }
 
         if (timed.size > BOUNDARY_MAX) {
-            Log.w(TAG, "Boundary count ${timed.size} > $BOUNDARY_MAX — keeping nearest only")
+            Log.w(TAG, "Boundary count ${timed.size} > $BOUNDARY_MAX - keeping nearest only")
         }
 
         timed.take(BOUNDARY_MAX)
@@ -130,7 +130,7 @@ object ScheduleAlarms {
     /**
      * Same-day slots: start/end fire on days in the slot mask.
      * Overnight slots: start on masked days; end fires on the *next* calendar day
-     * (tail morning), so Mon 22:00–06:00 gets a Tuesday 06:00 alarm.
+     * (tail morning), so Mon 22:00-06:00 gets a Tuesday 06:00 alarm.
      */
     private fun collectBoundaries(slots: List<SlotWithPlace>): List<Boundary> {
         // Merge day-masks per wall-clock minute so BOUNDARY_MAX covers more slots
@@ -141,7 +141,7 @@ object ScheduleAlarms {
         for (swp in slots) {
             val s = swp.slot
             val mask = ScheduleEvaluator.effectiveDaysMask(s.daysMask)
-            if (mask == 0) continue // never-active slot — no boundary alarms
+            if (mask == 0) continue // never-active slot - no boundary alarms
             add(s.startMinutes, mask)
             if (s.startMinutes < s.endMinutes) {
                 add(s.endMinutes, mask)
@@ -194,11 +194,11 @@ object ScheduleAlarms {
                 am.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pi)
             }
         } catch (se: SecurityException) {
-            Log.w(TAG, "exact alarm SecurityException — falling back", se)
+            Log.w(TAG, "exact alarm SecurityException - falling back", se)
             try {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
             } catch (e: Exception) {
-                Log.w(TAG, "setAndAllowWhileIdle failed — using set()", e)
+                Log.w(TAG, "setAndAllowWhileIdle failed - using set()", e)
                 try {
                     am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi)
                 } catch (e2: Exception) {

@@ -67,7 +67,7 @@ object MockStatus {
 
     fun batteryHint(context: Context): String? =
         if (needsBatteryOpt(context)) {
-            "Исключите приложение из оптимизации батареи — иначе OEM может убить подмену"
+            "Исключите приложение из оптимизации батареи - иначе OEM может убить подмену"
         } else {
             null
         }
@@ -82,13 +82,13 @@ object MockStatus {
 
     /**
      * Hard blockers only (location + notifications on API 33+).
-     * Mock AppOps is soft — see [mockAppHint].
+     * Mock AppOps is soft - see [mockAppHint].
      */
     fun readinessMessage(context: Context): String? {
         return when {
             !hasLocation(context) -> "Нужно разрешение геолокации"
             !hasNotifications(context) ->
-                "Нужно разрешение уведомлений — иначе сервис подмены не удержится"
+                "Нужно разрешение уведомлений - иначе сервис подмены не удержится"
             else -> null
         }
     }

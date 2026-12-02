@@ -89,7 +89,7 @@ fun PlacesScreen(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Добавьте точку через поиск, карту или координаты — потом привяжите слот в расписании.",
+                    "Добавьте точку через поиск, карту или координаты - потом привяжите слот в расписании.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Mist,
                 )

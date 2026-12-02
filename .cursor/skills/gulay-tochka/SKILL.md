@@ -2,12 +2,16 @@
 name: gulay-tochka
 description: >-
   Project skill for «Гуляй, точка!» Fake GPS (Kotlin Compose). Use for any
-  change in this repo — mock GPS, schedule, OSM, build, bugfix, git push.
+  change in this repo - mock GPS, schedule, OSM, build, bugfix, git push.
 ---
 
 # Гуляй, точка! (project)
 
 Follow personal skill `gulay-tochka-android` and `android-kotlin-compose`.
+
+## Writing
+
+Follow Cursor rule `no-ai-writing-tells`: no em/en dashes (`-`/`-`), only plain `-` or rephrase. Applies to chat, README, commits, UI copy.
 
 ## Must not break
 

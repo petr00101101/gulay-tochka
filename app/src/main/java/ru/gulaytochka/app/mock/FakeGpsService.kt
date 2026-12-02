@@ -71,7 +71,7 @@ class FakeGpsService : Service() {
                         val snap = (application as GulayApp).container.prefs.snapshot()
                         snap.scheduleEnabled || snap.manualActive
                     } catch (e: Exception) {
-                        Log.w(TAG, "prefs check failed — stopping", e)
+                        Log.w(TAG, "prefs check failed - stopping", e)
                         false
                     }
                     if (!shouldRun) {
@@ -122,14 +122,14 @@ class FakeGpsService : Service() {
                 var failStreak = 0
                 while (isActive) {
                     if (!hasLocationPermission(this@FakeGpsService)) {
-                        updateNotification("Нет разрешения геолокации — подмена остановлена")
+                        updateNotification("Нет разрешения геолокации - подмена остановлена")
                         stopEverything()
                         return@launch
                     }
                     val target = try {
                         resolveTarget()
                     } catch (e: Exception) {
-                        Log.e(TAG, "resolveTarget failed — stopping", e)
+                        Log.e(TAG, "resolveTarget failed - stopping", e)
                         stopEverything()
                         return@launch
                     }
@@ -137,7 +137,7 @@ class FakeGpsService : Service() {
                         val snap = try {
                             (application as GulayApp).container.prefs.snapshot()
                         } catch (e: Exception) {
-                            Log.e(TAG, "prefs snapshot failed — stopping", e)
+                            Log.e(TAG, "prefs snapshot failed - stopping", e)
                             stopEverything()
                             return@launch
                         }
@@ -180,7 +180,7 @@ class FakeGpsService : Service() {
                         }
                         updateNotification("Выберите Гуляй, точка! в параметрах разработчика")
                         if (failStreak >= 8) {
-                            updateNotification("Ждём настройки mock location — сервис активен")
+                            updateNotification("Ждём настройки mock location - сервис активен")
                             engine.resetDenied()
                             failStreak = 0
                             delay(5_000)
@@ -287,7 +287,7 @@ class FakeGpsService : Service() {
 
         /**
          * Starts FGS and waits briefly until [startForeground] succeeds (or fails).
-         * Call from a background thread / coroutine — not the main thread.
+         * Call from a background thread / coroutine - not the main thread.
          */
         fun start(context: Context): Boolean {
             if (!hasLocationPermission(context)) return false
@@ -323,7 +323,7 @@ class FakeGpsService : Service() {
         }
 
         fun stop(context: Context) {
-            // Only stopService — never startForegroundService(ACTION_STOP) (FGS timeout crash)
+            // Only stopService - never startForegroundService(ACTION_STOP) (FGS timeout crash)
             pendingStart.getAndSet(null)?.let { gate ->
                 gate.result.set(false)
                 gate.latch.countDown()
@@ -336,7 +336,7 @@ class FakeGpsService : Service() {
 
         fun refresh(context: Context) {
             if (!hasLocationPermission(context)) return
-            // Fire-and-forget revive — do not block receivers on start confirmation
+            // Fire-and-forget revive - do not block receivers on start confirmation
             if (!MockStatus.hasNotifications(context)) return
             try {
                 val i = Intent(context, FakeGpsService::class.java)

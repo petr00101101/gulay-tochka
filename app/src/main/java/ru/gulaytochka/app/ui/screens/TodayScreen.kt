@@ -80,7 +80,7 @@ fun TodayScreen(
             )
             val subtitle = when {
                 ui.manualActive && ui.active != null ->
-                    "Ручная точка — до сброса"
+                    "Ручная точка - до сброса"
                 ui.active?.untilMinutes != null -> {
                     val t = ScheduleEvaluator.formatMinutes(ui.active.untilMinutes)
                     if (ui.active.untilNextDay) "до $t (завтра)" else "до $t"
@@ -88,7 +88,7 @@ fun TodayScreen(
                 ui.upcoming != null ->
                     "Дальше: ${ScheduleEvaluator.formatMinutes(ui.upcoming.untilMinutes ?: 0)} · ${ui.upcoming.label}"
                 ui.scheduleEnabled ->
-                    "Нет ближайших слотов — откройте «Расписание»"
+                    "Нет ближайших слотов - откройте «Расписание»"
                 else ->
                     "Адрес → слот → включить расписание"
             }
@@ -190,7 +190,7 @@ fun TodayScreen(
         }
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "Приложение для фиктивных местоположений и жёсткая подмена — во вкладке «Настройки».",
+            text = "Приложение для фиктивных местоположений и жёсткая подмена - во вкладке «Настройки».",
             style = MaterialTheme.typography.bodyMedium,
             color = Mist,
             modifier = Modifier

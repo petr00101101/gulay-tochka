@@ -90,7 +90,7 @@ fun MoreScreen(
         Spacer(Modifier.height(6.dp))
         Text(
             "Подмена геопозиции работает на уровне системы. " +
-                "Сначала настройте мягкий режим — его хватает большинству приложений.",
+                "Сначала настройте мягкий режим - его хватает большинству приложений.",
             style = MaterialTheme.typography.bodyMedium,
         )
 
@@ -147,7 +147,7 @@ fun MoreScreen(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "Если точка не меняется — проверьте, что в параметрах разработчика выбрано именно это приложение.",
+                "Если точка не меняется - проверьте, что в параметрах разработчика выбрано именно это приложение.",
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -171,7 +171,7 @@ fun MoreScreen(
             ) { Text("Скачать Hide Mock") }
             Spacer(Modifier.height(6.dp))
             Text(
-                "Отметьте приложения ниже — это список для scope модуля Hide Mock. " +
+                "Отметьте приложения ниже - это список для scope модуля Hide Mock. " +
                     "Сама подмена по-прежнему идёт из «Гуляй, точка!».",
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -234,7 +234,7 @@ fun MoreScreen(
             onToggle = { openRoot = !openRoot },
         ) {
             Text(
-                "Кнопки только открывают гайды и приложения — root не включается автоматически.",
+                "Кнопки только открывают гайды и приложения - root не включается автоматически.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(8.dp))

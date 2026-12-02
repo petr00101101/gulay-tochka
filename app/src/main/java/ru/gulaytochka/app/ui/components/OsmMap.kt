@@ -121,7 +121,7 @@ fun OsmMap(
                         lastCenter[0] = centerLat
                         lastCenter[1] = centerLng
                     } else {
-                        // Region chip changed while pin stays — recenter viewport
+                        // Region chip changed while pin stays - recenter viewport
                         val centerMoved =
                             lastCenter[0] != centerLat || lastCenter[1] != centerLng
                         if (centerMoved) {

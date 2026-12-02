@@ -183,7 +183,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onPermissionsResult(hasLocation: Boolean, hasNotifications: Boolean) {
         locationGrantedHint(hasLocation, hasNotifications)
-        // Same sync as resume — cold start often grants perms after first onResume skipped FGS
+        // Same sync as resume - cold start often grants perms after first onResume skipped FGS
         if (hasLocation) {
             onActivityResumed()
         } else {
@@ -196,7 +196,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             hasLocation && hasNotifications ->
                 "Геолокация выдана. В параметрах разработчика выберите «Гуляй, точка!» для фиктивных местоположений."
             hasLocation ->
-                "Геолокация есть — выдайте уведомления, иначе сервис подмены может не удержаться"
+                "Геолокация есть - выдайте уведомления, иначе сервис подмены может не удержаться"
             else ->
                 "Без геолокации подмена не запустится"
         }
@@ -237,7 +237,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             if (enabled) {
-                // Keep manual pin if set — it overrides schedule in resolveTarget until cleared
+                // Keep manual pin if set - it overrides schedule in resolveTarget until cleared
                 container.prefs.setScheduleEnabled(true)
                 ScheduleAlarms.rescheduleNow(app)
                 val started = FakeGpsService.start(app)
@@ -249,7 +249,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     } else {
                         ScheduleAlarms.cancelNow(app)
                     }
-                    statusMessage.value = "Не удалось запустить сервис подмены — расписание не включено"
+                    statusMessage.value = "Не удалось запустить сервис подмены - расписание не включено"
                     rebuildToday()
                     return@launch
                 }
@@ -259,12 +259,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val soft = MockStatus.softSetupHints(app, scheduleEnabled = true)
                 statusMessage.value = when {
                     snap.manualActive ->
-                        "Расписание включено — сейчас ручная точка (сбросьте, чтобы идти по слотам)"
+                        "Расписание включено - сейчас ручная точка (сбросьте, чтобы идти по слотам)"
                     withPlaces.isEmpty() ->
-                        "Расписание включено, но нет активных слотов — добавьте на вкладке «Расписание»"
+                        "Расписание включено, но нет активных слотов - добавьте на вкладке «Расписание»"
                     scheduleActive == null && soft != null ->
-                        "Расписание включено — сейчас нет активного слота. $soft"
-                    scheduleActive == null -> "Расписание включено — сейчас нет активного слота"
+                        "Расписание включено - сейчас нет активного слота. $soft"
+                    scheduleActive == null -> "Расписание включено - сейчас нет активного слота"
                     soft != null -> "Активно: ${scheduleActive.label}. $soft"
                     else -> "Активно: ${scheduleActive.label}"
                 }
@@ -290,7 +290,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 statusMessage.value = it
                 return@launch
             }
-            // Manual pin overrides schedule in resolveTarget — keep scheduleEnabled + alarms
+            // Manual pin overrides schedule in resolveTarget - keep scheduleEnabled + alarms
             val scheduleOn = container.prefs.snapshot().scheduleEnabled
             container.prefs.setManualPin(
                 active = true,
@@ -334,7 +334,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 ScheduleAlarms.rescheduleNow(app)
                 FakeGpsService.refresh(app)
-                statusMessage.value = "Ручная точка сброшена — снова по расписанию"
+                statusMessage.value = "Ручная точка сброшена - снова по расписанию"
             }
             rebuildToday()
         }
@@ -417,7 +417,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val app = getApplication<Application>()
             if (container.places.get(slot.placeId) == null) {
-                toast("Адрес для слота не найден — выберите другой")
+                toast("Адрес для слота не найден - выберите другой")
                 return@launch
             }
             if (slot.daysMask == 0) {
@@ -476,7 +476,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (!getApplication<Application>().isOnline()) {
                     if (seq == searchSeq) {
                         searchHits.value = emptyList()
-                        editorHint.value = "Нет сети — поиск адреса недоступен"
+                        editorHint.value = "Нет сети - поиск адреса недоступен"
                     }
                     return@launch
                 }

@@ -100,7 +100,7 @@ fun ScheduleScreen(
     LaunchedEffect(slots) {
         if (editingId != 0L && slots.none { it.id == editingId }) {
             resetForm(places.firstOrNull()?.id ?: 0L)
-            formError = "Слот удалён — форма сброшена"
+            formError = "Слот удалён - форма сброшена"
         }
     }
 
@@ -109,13 +109,13 @@ fun ScheduleScreen(
             placeId = 0L
             if (editingId != 0L) {
                 resetForm(0L)
-                formError = "Адрес удалён — форма сброшена"
+                formError = "Адрес удалён - форма сброшена"
             }
             return@LaunchedEffect
         }
         if (placeId != 0L && places.none { it.id == placeId }) {
             placeId = 0L
-            formError = "Выберите адрес — предыдущий удалён"
+            formError = "Выберите адрес - предыдущий удалён"
         }
     }
 
@@ -156,7 +156,7 @@ fun ScheduleScreen(
                 Box {
                     val selected = places.find { it.id == placeId }
                     Text(
-                        "Адрес: ${selected?.name ?: "—"}",
+                        "Адрес: ${selected?.name ?: "-"}",
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -251,7 +251,7 @@ fun ScheduleScreen(
 
         if (slots.isEmpty()) {
             Text(
-                "Слотов пока нет — заполните форму выше.",
+                "Слотов пока нет - заполните форму выше.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Mist,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -282,7 +282,7 @@ fun ScheduleScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "${ScheduleEvaluator.formatMinutes(slot.startMinutes)} — ${ScheduleEvaluator.formatMinutes(slot.endMinutes)}",
+                            "${ScheduleEvaluator.formatMinutes(slot.startMinutes)} - ${ScheduleEvaluator.formatMinutes(slot.endMinutes)}",
                             style = MaterialTheme.typography.titleLarge,
                             color = if (slot.enabled) Ink else Ink.copy(alpha = 0.45f),
                             modifier = Modifier.weight(1f),
@@ -292,7 +292,7 @@ fun ScheduleScreen(
                             onCheckedChange = { on ->
                                 if (on && slot.daysMask == 0) {
                                     loadSlot(slot)
-                                    formError = "Выберите дни — без них слот не включить"
+                                    formError = "Выберите дни - без них слот не включить"
                                 } else {
                                     if (slot.id == editingId) enabled = on
                                     onSave(slot.copy(enabled = on))
@@ -306,7 +306,7 @@ fun ScheduleScreen(
                     )
                     if (place == null) {
                         Text(
-                            "Адрес не найден — слот не участвует в подмене, удалите или исправьте",
+                            "Адрес не найден - слот не участвует в подмене, удалите или исправьте",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -318,7 +318,7 @@ fun ScheduleScreen(
                     )
                     if (!slot.enabled) {
                         Text(
-                            "Выключен — не участвует в подмене",
+                            "Выключен - не участвует в подмене",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Mist,
                         )

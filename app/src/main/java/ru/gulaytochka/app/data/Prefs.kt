@@ -53,7 +53,7 @@ class Prefs(private val context: Context) {
         }
     }
 
-    /** Always wipe place/coords/label — not only the active flag. */
+    /** Always wipe place/coords/label - not only the active flag. */
     suspend fun clearManualPin() {
         context.dataStore.edit { prefs ->
             prefs[manualActive] = false

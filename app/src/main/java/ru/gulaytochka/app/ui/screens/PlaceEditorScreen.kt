@@ -114,7 +114,7 @@ fun PlaceEditorScreen(
             }
             tab = 1
         } else if (initialLat != null && initialLng != null) {
-            // Fresh geo: / new pin — wipe stale form from a previous editor session
+            // Fresh geo: / new pin - wipe stale form from a previous editor session
             name = initialName.orEmpty()
             address = initialAddress.orEmpty()
             query = ""
@@ -168,7 +168,7 @@ fun PlaceEditorScreen(
                 FilterChip(
                     selected = region == r,
                     onClick = {
-                        // Only switch search/map region — keep the pin where the user put it
+                        // Only switch search/map region - keep the pin where the user put it
                         region = r
                     },
                     label = { Text(r.shortTitle) },
@@ -209,7 +209,7 @@ fun PlaceEditorScreen(
                     )
                 } else if (didSearch && !searching && hits.isEmpty()) {
                     Text(
-                        "Ничего не найдено — попробуйте другой запрос",
+                        "Ничего не найдено - попробуйте другой запрос",
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(top = 8.dp),
                     )
@@ -288,7 +288,7 @@ fun PlaceEditorScreen(
                 if (coordsRaw.isNotBlank() && parsed == null) {
                     Text("Не распознал координаты", color = MaterialTheme.colorScheme.error)
                 } else if (parsed != null && !inCoverage(parsed.first, parsed.second)) {
-                    Text("Координаты вне зоны покрытия — всё равно можно сохранить")
+                    Text("Координаты вне зоны покрытия - всё равно можно сохранить")
                 }
             }
         }
@@ -332,7 +332,7 @@ fun PlaceEditorScreen(
                     ) { ok ->
                         saving = false
                         if (!ok) {
-                            saveError = "Не удалось сохранить — попробуйте ещё раз"
+                            saveError = "Не удалось сохранить - попробуйте ещё раз"
                         }
                     }
                 }

@@ -21,7 +21,7 @@ object GeoIntentParser {
         return meaningful(CoordParser.parse(qCoords))
     }
 
-    /** Reject null-island (0,0) — usually means "unset" in geo: deep links. */
+    /** Reject null-island (0,0) - usually means "unset" in geo: deep links. */
     private fun meaningful(pair: Pair<Double, Double>?): Pair<Double, Double>? {
         if (pair == null) return null
         if (pair.first == 0.0 && pair.second == 0.0) return null

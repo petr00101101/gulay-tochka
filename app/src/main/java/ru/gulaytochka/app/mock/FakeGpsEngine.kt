@@ -14,7 +14,7 @@ import kotlin.random.Random
 
 /**
  * Stable mock injector for emulators and devices.
- * Uses only GPS + NETWORK — fused often crashes API 35+ emulator hardware services.
+ * Uses only GPS + NETWORK - fused often crashes API 35+ emulator hardware services.
  */
 class FakeGpsEngine(context: Context) {
     private val locationManager =
@@ -37,7 +37,7 @@ class FakeGpsEngine(context: Context) {
         val now = System.currentTimeMillis()
         if (denied && now < deniedUntilMs) return false
         if (denied) {
-            // Cooldown elapsed — try again (user may have selected mock app)
+            // Cooldown elapsed - try again (user may have selected mock app)
             denied = false
             ready = false
         }
@@ -47,7 +47,7 @@ class FakeGpsEngine(context: Context) {
         var securityHit = false
         providers.forEach { name ->
             try {
-                // Always try add — "already exists" is normal; never removeTestProvider
+                // Always try add - "already exists" is normal; never removeTestProvider
                 try {
                     @Suppress("DEPRECATION")
                     locationManager.addTestProvider(

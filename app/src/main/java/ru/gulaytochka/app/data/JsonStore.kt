@@ -30,7 +30,7 @@ class JsonStore(context: Context) {
         if (!file.exists()) {
             // Prefer recovering from last good backup before seeding defaults
             decodeFile(bakFile)?.let { recovered ->
-                Log.w(TAG, "Primary missing — restored from gulay_data.bak")
+                Log.w(TAG, "Primary missing - restored from gulay_data.bak")
                 runCatching { atomicWrite(recovered) }
                 return recovered
             }
@@ -40,14 +40,14 @@ class JsonStore(context: Context) {
         }
         decodeFile(file)?.let { return it }
 
-        Log.e(TAG, "Corrupt gulay_data.json — trying backup")
+        Log.e(TAG, "Corrupt gulay_data.json - trying backup")
         runCatching { file.copyTo(corruptBak, overwrite = true) }
         decodeFile(bakFile)?.let { recovered ->
             Log.w(TAG, "Restored gulay_data from .bak")
             runCatching { atomicWrite(recovered) }
             return recovered
         }
-        Log.e(TAG, "No usable backup — starting empty store")
+        Log.e(TAG, "No usable backup - starting empty store")
         val empty = AppData()
         runCatching { atomicWrite(empty) }
         return empty
@@ -106,13 +106,13 @@ class JsonStore(context: Context) {
                 StandardCopyOption.ATOMIC_MOVE,
             )
         } catch (_: Exception) {
-            // ATOMIC_MOVE may be unsupported across volumes — plain replace
+            // ATOMIC_MOVE may be unsupported across volumes - plain replace
             Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
         runCatching { if (tmp.exists()) tmp.delete() }
     }
 
-    /** @return false if disk write failed — memory left unchanged */
+    /** @return false if disk write failed - memory left unchanged */
     private suspend fun mutate(transform: (AppData) -> AppData): Boolean = mutex.withLock {
         val next = transform(_data.value)
         val written = withContext(Dispatchers.IO) {
