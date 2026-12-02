@@ -11,7 +11,7 @@ Follow personal skill `gulay-tochka-android` and `android-kotlin-compose`.
 
 ## Writing
 
-Follow Cursor rule `no-ai-writing-tells`: no em/en dashes (`-`/`-`), only plain `-` or rephrase. Applies to chat, README, commits, UI copy.
+Follow Cursor rule `no-ai-writing-tells`: never use em dash or en dash characters; only ASCII hyphen `-` or rephrase. Applies to chat, README, commits, UI copy.
 
 ## Must not break
 
