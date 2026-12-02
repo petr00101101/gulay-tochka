@@ -49,9 +49,13 @@ object SetupIntents {
     }
 
     fun openUrl(context: Context, url: String) {
-        context.startActivity(
-            Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
+        try {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        } catch (_: ActivityNotFoundException) {
+        } catch (_: Exception) {
+        }
     }
 
     fun isPackageInstalled(context: Context, packageName: String): Boolean =

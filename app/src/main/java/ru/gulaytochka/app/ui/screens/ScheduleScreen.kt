@@ -102,9 +102,7 @@ fun ScheduleScreen(
                         onValueChange = {},
                         readOnly = true,
                         label = { Text("Адрес") },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { placeMenu = true },
+                        modifier = Modifier.fillMaxWidth(),
                         enabled = false,
                         colors = OutlinedTextFieldDefaults.colors(
                             disabledTextColor = MaterialTheme.colorScheme.onSurface,

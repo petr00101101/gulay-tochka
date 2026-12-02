@@ -18,6 +18,7 @@ class ScheduleAlarmReceiver : BroadcastReceiver() {
                 if (snap != null && (snap.scheduleEnabled || snap.manualActive)) {
                     FakeGpsService.refresh(context)
                 }
+                // reschedule cancels itself when schedule is off / no slots
                 ScheduleAlarms.reschedule(context)
             } finally {
                 pending.finish()

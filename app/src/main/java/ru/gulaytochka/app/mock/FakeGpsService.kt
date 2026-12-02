@@ -224,6 +224,7 @@ class FakeGpsService : Service() {
         }
 
         fun refresh(context: Context) {
+            if (!hasLocationPermission(context)) return
             start(context)
         }
     }

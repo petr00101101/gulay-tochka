@@ -103,7 +103,10 @@ class MainActivity : ComponentActivity() {
                             vm.savePlace(name, address, lat, lng, regionKey)
                             editingPlace = false
                         },
-                        onBack = { editingPlace = false },
+                        onBack = {
+                            vm.clearEditorState()
+                            editingPlace = false
+                        },
                         parseCoords = vm::parseCoords,
                         inCoverage = vm::inCoverage,
                     )

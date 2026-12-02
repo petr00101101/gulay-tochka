@@ -19,8 +19,15 @@ object ScheduleAlarms {
     fun reschedule(context: Context) {
         CoroutineScope(Dispatchers.IO).launch {
             val app = context.applicationContext as? GulayApp ?: return@launch
-            val slots = app.container.schedules.enabledWithPlaces()
             val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val snap = app.container.prefs.snapshot()
+            val slots = app.container.schedules.enabledWithPlaces()
+
+            // Do not keep firing alarms when schedule is off or there are no slots
+            if (!snap.scheduleEnabled || slots.isEmpty()) {
+                cancelAll(context, am)
+                return@launch
+            }
 
             cancelAll(context, am)
 
@@ -40,7 +47,6 @@ object ScheduleAlarms {
                 setExact(am, cal.timeInMillis, pi)
             }
 
-            // Hourly safety net
             val hourly = Calendar.getInstance().apply {
                 add(Calendar.HOUR_OF_DAY, 1)
                 set(Calendar.MINUTE, 0)
@@ -55,6 +61,11 @@ object ScheduleAlarms {
             )
             setExact(am, hourly.timeInMillis, hourlyPi)
         }
+    }
+
+    fun cancel(context: Context) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        cancelAll(context, am)
     }
 
     private fun cancelAll(context: Context, am: AlarmManager) {

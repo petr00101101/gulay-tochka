@@ -14,9 +14,13 @@ class GulayApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        Configuration.getInstance().userAgentValue = packageName
-        Configuration.getInstance().osmdroidBasePath = File(filesDir, "osmdroid")
-        Configuration.getInstance().osmdroidTileCache = File(cacheDir, "osmdroid-tiles")
+        val osm = Configuration.getInstance()
+        osm.userAgentValue = packageName
+        osm.osmdroidBasePath = File(filesDir, "osmdroid")
+        osm.osmdroidTileCache = File(cacheDir, "osmdroid-tiles")
+        runCatching {
+            osm.load(this, getSharedPreferences("osmdroid", MODE_PRIVATE))
+        }
         container = AppContainer(this)
         createNotificationChannel()
     }

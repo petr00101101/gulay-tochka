@@ -124,6 +124,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     else -> "Активно: ${active.label}"
                 }
             } else {
+                ScheduleAlarms.cancel(app)
                 val snap = container.prefs.snapshot()
                 if (!snap.manualActive) FakeGpsService.stop(app)
                 statusMessage.value = null
@@ -140,6 +141,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             container.prefs.setScheduleEnabled(false)
+            ScheduleAlarms.cancel(app)
             container.prefs.setManualPin(
                 active = true,
                 placeId = place.id,
@@ -159,12 +161,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearManual() {
         viewModelScope.launch {
+            val app = getApplication<Application>()
             container.prefs.clearManualPin()
             val snap = container.prefs.snapshot()
-            if (!snap.scheduleEnabled) FakeGpsService.stop(getApplication())
-            else FakeGpsService.refresh(getApplication())
+            if (!snap.scheduleEnabled) FakeGpsService.stop(app)
+            else FakeGpsService.refresh(app)
             rebuildToday()
         }
+    }
+
+    fun clearEditorState() {
+        searchHits.value = emptyList()
+        reverseLabel.value = null
+        searching.value = false
     }
 
     fun savePlace(name: String, address: String, lat: Double, lng: Double, regionKey: String, id: Long = 0) {
@@ -179,32 +188,56 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     regionKey = regionKey,
                 ),
             )
+            clearEditorState()
             rebuildToday()
         }
     }
 
     fun deletePlace(place: PlaceEntity) {
         viewModelScope.launch {
+            val app = getApplication<Application>()
+            val snap = container.prefs.snapshot()
+            if (snap.manualPlaceId == place.id ||
+                (snap.manualActive && snap.manualLat == place.lat && snap.manualLng == place.lng)
+            ) {
+                container.prefs.clearManualPin()
+            }
             container.places.delete(place)
+            ScheduleAlarms.reschedule(app)
+            val after = container.prefs.snapshot()
+            if (after.scheduleEnabled || after.manualActive) {
+                FakeGpsService.refresh(app)
+            } else {
+                FakeGpsService.stop(app)
+            }
             rebuildToday()
         }
     }
 
     fun saveSlot(slot: ScheduleSlotEntity) {
         viewModelScope.launch {
+            val app = getApplication<Application>()
             container.schedules.save(slot)
-            ScheduleAlarms.reschedule(getApplication())
-            FakeGpsService.refresh(getApplication())
+            ScheduleAlarms.reschedule(app)
+            maybeRefreshService(app)
             rebuildToday()
         }
     }
 
     fun deleteSlot(id: Long) {
         viewModelScope.launch {
+            val app = getApplication<Application>()
             container.schedules.delete(id)
-            ScheduleAlarms.reschedule(getApplication())
-            FakeGpsService.refresh(getApplication())
+            ScheduleAlarms.reschedule(app)
+            maybeRefreshService(app)
             rebuildToday()
+        }
+    }
+
+    private suspend fun maybeRefreshService(app: Application) {
+        val snap = container.prefs.snapshot()
+        if (snap.scheduleEnabled || snap.manualActive) {
+            FakeGpsService.refresh(app)
         }
     }
 
@@ -212,7 +245,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             searching.value = true
             try {
-                searchHits.value = container.nominatim.search(query, region)
+                val hits = container.nominatim.search(query, region)
+                searchHits.value = hits
+                if (query.isNotBlank() && hits.isEmpty()) {
+                    statusMessage.value = "Ничего не найдено — попробуйте другой запрос"
+                }
             } finally {
                 searching.value = false
             }

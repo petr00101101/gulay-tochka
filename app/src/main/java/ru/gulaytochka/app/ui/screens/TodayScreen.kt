@@ -91,8 +91,14 @@ fun TodayScreen(
             val until = ui.active?.untilMinutes?.let { "до ${ScheduleEvaluator.formatMinutes(it)}" }
             Text(
                 text = until
-                    ?: ui.upcoming?.let { "следующий: ${ScheduleEvaluator.formatMinutes(it.untilMinutes ?: 0)} · ${it.label}" }
-                    ?: "1) Адрес → 2) Слот → 3) Включить расписание",
+                    ?: ui.upcoming?.let {
+                        "следующий: ${ScheduleEvaluator.formatMinutes(it.untilMinutes ?: 0)} · ${it.label}"
+                    }
+                    ?: if (ui.scheduleEnabled) {
+                        "Нет ближайших слотов — добавьте в «Расписание»"
+                    } else {
+                        "1) Адрес → 2) Слот → 3) Включить расписание"
+                    },
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 8.dp),
             )

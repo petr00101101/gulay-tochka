@@ -189,9 +189,27 @@ fun PlaceEditorScreen(
             label = { Text("Адрес") },
         )
         Spacer(Modifier.height(16.dp))
+        var saveError by remember { mutableStateOf<String?>(null) }
+        if (saveError != null) {
+            Text(saveError!!, color = MaterialTheme.colorScheme.error)
+            Spacer(Modifier.height(8.dp))
+        }
         Button(
             onClick = {
-                onSave(name, address.ifBlank { "%.5f, %.5f".format(lat, lng) }, lat, lng, region.key)
+                when {
+                    !inCoverage(lat, lng) && address.isBlank() && name.isBlank() ->
+                        saveError = "Укажите точку на карте или введите координаты"
+                    else -> {
+                        saveError = null
+                        onSave(
+                            name,
+                            address.ifBlank { "%.5f, %.5f".format(lat, lng) },
+                            lat,
+                            lng,
+                            region.key,
+                        )
+                    }
+                }
             },
             modifier = Modifier.fillMaxWidth(),
             colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = River),

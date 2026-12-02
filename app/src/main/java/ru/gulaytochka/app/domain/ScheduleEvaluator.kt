@@ -51,20 +51,46 @@ object ScheduleEvaluator {
     }
 
     fun nextUpcoming(slots: List<SlotWithPlace>, calendar: Calendar = Calendar.getInstance()): ActiveTarget? {
-        val bit = dayBit(calendar)
-        val now = nowMinutes(calendar)
-        val today = slots
-            .filter { (it.slot.daysMask shr bit) and 1 == 1 && it.slot.enabled && it.slot.startMinutes > now }
+        val enabled = slots.filter { it.slot.enabled }
+        if (enabled.isEmpty()) return null
+
+        val probe = calendar.clone() as Calendar
+        val nowMin = nowMinutes(probe)
+        val todayBit = dayBit(probe)
+
+        val todayLater = enabled
+            .filter { (it.slot.daysMask shr todayBit) and 1 == 1 && it.slot.startMinutes > nowMin }
             .minByOrNull { it.slot.startMinutes }
-            ?: return null
-        return ActiveTarget(
-            label = today.place.name.ifBlank { today.place.address },
-            lat = today.place.lat,
-            lng = today.place.lng,
-            placeId = today.place.id,
-            untilMinutes = today.slot.startMinutes,
-            source = "upcoming",
-        )
+        if (todayLater != null) {
+            return ActiveTarget(
+                label = todayLater.place.name.ifBlank { todayLater.place.address },
+                lat = todayLater.place.lat,
+                lng = todayLater.place.lng,
+                placeId = todayLater.place.id,
+                untilMinutes = todayLater.slot.startMinutes,
+                source = "upcoming",
+            )
+        }
+
+        // Look ahead up to a week for the next matching day
+        for (offset in 1..7) {
+            probe.add(Calendar.DAY_OF_YEAR, 1)
+            val bit = dayBit(probe)
+            val next = enabled
+                .filter { (it.slot.daysMask shr bit) and 1 == 1 }
+                .minByOrNull { it.slot.startMinutes }
+            if (next != null) {
+                return ActiveTarget(
+                    label = next.place.name.ifBlank { next.place.address },
+                    lat = next.place.lat,
+                    lng = next.place.lng,
+                    placeId = next.place.id,
+                    untilMinutes = next.slot.startMinutes,
+                    source = "upcoming",
+                )
+            }
+        }
+        return null
     }
 
     private fun inRange(now: Int, start: Int, end: Int): Boolean {
