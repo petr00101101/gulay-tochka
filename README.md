@@ -73,6 +73,11 @@ Issues и PR: https://github.com/petr00101101/gulay-tochka
 
 Оформление README и UI прогонялись через [unslop-anything](https://github.com/erkamyaman/unslop-anything).
 
+## Авторы
+
+- [Petr](https://github.com/petr00101101) (`petr00101101`) - автор проекта
+- Cursor Agent - помощь по коду в репозитории
+
 ## Лицензия
 
 [MIT](LICENSE)
