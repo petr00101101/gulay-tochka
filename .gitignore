@@ -2,7 +2,11 @@
 .gradle/
 .gradle-home/
 /local.properties
+local.properties
 /.idea/
+*.log
+.DS_Store
+Thumbs.db
 /build/
 /app/build/
 /captures/
