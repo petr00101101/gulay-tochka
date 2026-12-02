@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import ru.gulaytochka.app.domain.ScheduleEvaluator
 import ru.gulaytochka.app.ui.TodayUi
@@ -39,8 +41,11 @@ import ru.gulaytochka.app.ui.theme.Surface
 @Composable
 fun TodayScreen(
     ui: TodayUi,
+    statusMessage: String?,
+    hasLocationPermission: Boolean,
     onToggleSchedule: (Boolean) -> Unit,
     onClearManual: () -> Unit,
+    onRequestPermission: () -> Unit,
 ) {
     val active = ui.active != null
     val pulse = rememberInfiniteTransition(label = "pulse")
@@ -59,13 +64,10 @@ fun TodayScreen(
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Column {
-            Text(
-                text = "Гуляй, точка!",
-                style = androidx.compose.material3.MaterialTheme.typography.displayLarge,
-            )
+            Text(text = "Гуляй, точка!", style = MaterialTheme.typography.displayLarge)
             Text(
                 text = "где вы для приложений",
-                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
@@ -83,26 +85,46 @@ fun TodayScreen(
                     ui.active != null -> "Сейчас: ${ui.active.label}"
                     else -> "Подмена выключена"
                 },
-                style = androidx.compose.material3.MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineMedium,
             )
             val until = ui.active?.untilMinutes?.let { "до ${ScheduleEvaluator.formatMinutes(it)}" }
             Text(
                 text = until
                     ?: ui.upcoming?.let { "следующий: ${ScheduleEvaluator.formatMinutes(it.untilMinutes ?: 0)} · ${it.label}" }
-                    ?: "Добавьте адрес и слот в расписании",
-                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    ?: "1) Адрес → 2) Слот → 3) Включить расписание",
+                style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 8.dp),
             )
+            if (!statusMessage.isNullOrBlank()) {
+                Text(
+                    text = statusMessage,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+            }
             if (ui.manualActive) {
-                TextButton(onClick = onClearManual) {
-                    Text("Сбросить ручную точку")
-                }
+                TextButton(onClick = onClearManual) { Text("Сбросить ручную точку") }
             }
         }
 
         Column(modifier = Modifier.fillMaxWidth()) {
+            if (!hasLocationPermission) {
+                Button(
+                    onClick = onRequestPermission,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Signal, contentColor = Ink),
+                ) {
+                    Text("Выдать геолокацию (обязательно)", style = MaterialTheme.typography.titleMedium)
+                }
+                Spacer(Modifier.height(10.dp))
+            }
             Button(
                 onClick = { onToggleSchedule(!ui.scheduleEnabled) },
+                enabled = hasLocationPermission || ui.scheduleEnabled,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),
@@ -113,8 +135,8 @@ fun TodayScreen(
             ) {
                 Text(
                     text = if (ui.scheduleEnabled) "Расписание включено" else "Включить расписание",
-                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                    color = androidx.compose.ui.graphics.Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
                 )
             }
             Spacer(Modifier.height(10.dp))
@@ -125,8 +147,9 @@ fun TodayScreen(
                     .padding(16.dp),
             ) {
                 Text(
-                    text = "Работает для Instagram, Telegram, WhatsApp, MAX, рабочих приложений и карт — они читают GPS телефона.",
-                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    text = "На эмуляторе: Developer options → Select mock location app → Гуляй, точка!\n" +
+                        "Потом добавьте адрес и слот на сегодня.",
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
         }

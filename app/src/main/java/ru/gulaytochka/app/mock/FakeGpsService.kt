@@ -1,14 +1,17 @@
 package ru.gulaytochka.app.mock
 
+import android.Manifest
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,21 +39,67 @@ class FakeGpsService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                stopInternal()
+                stopInternal(fromStart = false)
                 return START_NOT_STICKY
             }
-            else -> startInternal()
+            else -> {
+                if (!hasLocationPermission(this)) {
+                    promoteThenStop("Нужно разрешение геолокации")
+                    return START_NOT_STICKY
+                }
+                if (!startAsForeground("Запуск…")) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                startLoop()
+            }
         }
         return START_STICKY
     }
 
-    private fun startInternal() {
-        val notification = buildNotification("Запуск…")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
-        } else {
-            startForeground(NOTIF_ID, notification)
+    private fun promoteThenStop(message: String) {
+        // Must call startForeground after startForegroundService, even on failure path.
+        startAsForeground(message)
+        scope.launch {
+            delay(1500)
+            stopInternal(fromStart = true)
         }
+    }
+
+    private fun startAsForeground(text: String): Boolean {
+        val notification = buildNotification(text)
+        return try {
+            when {
+                Build.VERSION.SDK_INT >= 34 && hasLocationPermission(this) -> {
+                    startForeground(
+                        NOTIF_ID,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
+                    )
+                }
+                Build.VERSION.SDK_INT >= 34 -> {
+                    startForeground(
+                        NOTIF_ID,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE,
+                    )
+                }
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
+                    startForeground(
+                        NOTIF_ID,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
+                    )
+                }
+                else -> startForeground(NOTIF_ID, notification)
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun startLoop() {
         if (loopJob?.isActive == true) return
         loopJob = scope.launch {
             while (isActive) {
@@ -59,13 +108,14 @@ class FakeGpsService : Service() {
                     engine.shutdown()
                     updateNotification("Ожидание слота расписания")
                 } else {
-                    try {
-                        engine.push(target.lat, target.lng)
-                        val until = target.untilMinutes?.let { " до ${ScheduleEvaluator.formatMinutes(it)}" }.orEmpty()
-                        updateNotification("Сейчас: ${target.label}$until")
-                    } catch (_: SecurityException) {
-                        updateNotification("Выберите приложение в «Фиктивные местоположения»")
-                    }
+                    val ok = engine.push(target.lat, target.lng)
+                    val until = target.untilMinutes
+                        ?.let { " до ${ScheduleEvaluator.formatMinutes(it)}" }
+                        .orEmpty()
+                    updateNotification(
+                        if (ok) "Сейчас: ${target.label}$until"
+                        else "Выберите mock app в параметрах разработчика",
+                    )
                 }
                 delay(1000)
             }
@@ -86,15 +136,20 @@ class FakeGpsService : Service() {
             )
         }
         if (!prefs.scheduleEnabled) return null
-        val slots = app.container.schedules.enabledWithPlaces()
-        return ScheduleEvaluator.pickActive(slots)
+        return ScheduleEvaluator.pickActive(app.container.schedules.enabledWithPlaces())
     }
 
-    private fun stopInternal() {
+    private fun stopInternal(fromStart: Boolean) {
         loopJob?.cancel()
         loopJob = null
-        engine.shutdown()
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        try {
+            engine.shutdown()
+        } catch (_: Exception) {
+        }
+        try {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } catch (_: Exception) {
+        }
         stopSelf()
     }
 
@@ -108,7 +163,7 @@ class FakeGpsService : Service() {
         return NotificationCompat.Builder(this, GulayApp.CHANNEL_ID)
             .setContentTitle(getString(R.string.notification_title))
             .setContentText(text)
-            .setSmallIcon(R.drawable.ic_splash_mark)
+            .setSmallIcon(R.drawable.ic_notif)
             .setContentIntent(pi)
             .setOngoing(true)
             .setSilent(true)
@@ -122,7 +177,10 @@ class FakeGpsService : Service() {
 
     override fun onDestroy() {
         loopJob?.cancel()
-        engine.shutdown()
+        try {
+            engine.shutdown()
+        } catch (_: Exception) {
+        }
         scope.cancel()
         super.onDestroy()
     }
@@ -133,18 +191,33 @@ class FakeGpsService : Service() {
         const val ACTION_STOP = "ru.gulaytochka.app.STOP_FAKE_GPS"
         private const val NOTIF_ID = 42
 
-        fun start(context: Context) {
+        fun hasLocationPermission(context: Context): Boolean {
+            val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
+            val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
+            return fine == PackageManager.PERMISSION_GRANTED || coarse == PackageManager.PERMISSION_GRANTED
+        }
+
+        fun start(context: Context): Boolean {
+            if (!hasLocationPermission(context)) return false
             val i = Intent(context, FakeGpsService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(i)
-            } else {
-                context.startService(i)
+            return try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(i)
+                } else {
+                    context.startService(i)
+                }
+                true
+            } catch (_: Exception) {
+                false
             }
         }
 
         fun stop(context: Context) {
             val i = Intent(context, FakeGpsService::class.java).setAction(ACTION_STOP)
-            context.startService(i)
+            try {
+                context.startService(i)
+            } catch (_: Exception) {
+            }
         }
 
         fun refresh(context: Context) {

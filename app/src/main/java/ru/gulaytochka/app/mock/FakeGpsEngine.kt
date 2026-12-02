@@ -66,16 +66,18 @@ class FakeGpsEngine(context: Context) {
                     )
                 }
                 locationManager.setTestProviderEnabled(name, true)
+                installed = true
             } catch (_: SecurityException) {
                 // Not selected as mock location app
             } catch (_: IllegalArgumentException) {
             }
         }
-        installed = true
     }
 
-    fun push(lat: Double, lng: Double) {
+    /** @return false if mock location app is not allowed */
+    fun push(lat: Double, lng: Double): Boolean {
         ensureProviders()
+        if (!installed) return false
         tick++
         val jitterMeters = 1.2 + Random.nextDouble() * 2.5
         val angle = (tick % 360) * Math.PI / 180.0
@@ -84,6 +86,7 @@ class FakeGpsEngine(context: Context) {
         val accuracy = (3f + Random.nextDouble(0.0, 4.0)).toFloat()
         val now = System.currentTimeMillis()
         val elapsed = SystemClock.elapsedRealtimeNanos()
+        var anyOk = false
 
         providers.forEach { name ->
             val loc = Location(name).apply {
@@ -103,12 +106,14 @@ class FakeGpsEngine(context: Context) {
             }
             try {
                 locationManager.setTestProviderLocation(name, loc)
+                anyOk = true
             } catch (_: SecurityException) {
                 installed = false
             } catch (_: IllegalArgumentException) {
                 installed = false
             }
         }
+        return anyOk
     }
 
     fun shutdown() {

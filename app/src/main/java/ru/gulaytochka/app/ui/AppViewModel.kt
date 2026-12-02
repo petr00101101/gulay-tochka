@@ -50,6 +50,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val searchHits = MutableStateFlow<List<GeoHit>>(emptyList())
     val searching = MutableStateFlow(false)
     val reverseLabel = MutableStateFlow<String?>(null)
+    val statusMessage = MutableStateFlow<String?>(null)
 
     init {
         viewModelScope.launch {
@@ -98,14 +99,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setScheduleEnabled(enabled: Boolean) {
         viewModelScope.launch {
+            if (enabled && !FakeGpsService.hasLocationPermission(getApplication())) {
+                statusMessage.value = "Сначала выдайте разрешение геолокации"
+                return@launch
+            }
             container.prefs.setScheduleEnabled(enabled)
             if (enabled) {
                 container.prefs.clearManualPin()
                 ScheduleAlarms.reschedule(getApplication())
-                FakeGpsService.start(getApplication())
+                val started = FakeGpsService.start(getApplication())
+                statusMessage.value = if (started) {
+                    "Расписание включено. Если нет точки — добавьте слот на сейчас и выберите mock app."
+                } else {
+                    "Не удалось запустить сервис. Проверьте геолокацию."
+                }
             } else {
                 val snap = container.prefs.snapshot()
                 if (!snap.manualActive) FakeGpsService.stop(getApplication())
+                statusMessage.value = null
             }
             rebuildToday()
         }
@@ -113,6 +124,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun pinPlaceNow(place: PlaceEntity) {
         viewModelScope.launch {
+            if (!FakeGpsService.hasLocationPermission(getApplication())) {
+                statusMessage.value = "Сначала выдайте разрешение геолокации"
+                return@launch
+            }
             container.prefs.setScheduleEnabled(false)
             container.prefs.setManualPin(
                 active = true,
@@ -121,7 +136,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 lng = place.lng,
                 label = place.name.ifBlank { place.address },
             )
-            FakeGpsService.start(getApplication())
+            val started = FakeGpsService.start(getApplication())
+            statusMessage.value = if (started) {
+                "Ручная точка: ${place.name}. В Developer options выберите это приложение как mock."
+            } else {
+                "Не удалось запустить подмену — нужны права геолокации."
+            }
             rebuildToday()
         }
     }

@@ -1,9 +1,13 @@
 package ru.gulaytochka.app
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -22,9 +26,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import ru.gulaytochka.app.mock.FakeGpsService
 import ru.gulaytochka.app.ui.AppViewModel
 import ru.gulaytochka.app.ui.screens.MoreScreen
 import ru.gulaytochka.app.ui.screens.PlaceEditorScreen
@@ -43,10 +49,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        val granted = result.values.any { it }
+        vm.statusMessage.value = if (granted) {
+            "Геолокация выдана. Теперь: Developer options → mock location app → Гуляй, точка!"
+        } else {
+            "Без геолокации подмена не запустится"
+        }
+        locationGranted.value = FakeGpsService.hasLocationPermission(this)
+    }
+
+    private val locationGranted = mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        locationGranted.value = FakeGpsService.hasLocationPermission(this)
+        if (!locationGranted.value) {
+            requestNeededPermissions()
+        }
+
         setContent {
             GulayTheme {
                 val today by vm.today.collectAsState()
@@ -56,6 +81,8 @@ class MainActivity : ComponentActivity() {
                 val hits by vm.searchHits.collectAsState()
                 val searching by vm.searching.collectAsState()
                 val reverse by vm.reverseLabel.collectAsState()
+                val status by vm.statusMessage.collectAsState()
+                val hasLoc by locationGranted
 
                 var tab by remember { mutableStateOf(0) }
                 var editingPlace by remember { mutableStateOf(false) }
@@ -110,8 +137,11 @@ class MainActivity : ComponentActivity() {
                             when (tab) {
                                 0 -> TodayScreen(
                                     ui = today,
+                                    statusMessage = status,
+                                    hasLocationPermission = hasLoc,
                                     onToggleSchedule = vm::setScheduleEnabled,
                                     onClearManual = vm::clearManual,
+                                    onRequestPermission = ::requestNeededPermissions,
                                 )
                                 1 -> PlacesScreen(
                                     places = places,
@@ -134,6 +164,29 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        locationGranted.value = FakeGpsService.hasLocationPermission(this)
+    }
+
+    private fun requestNeededPermissions() {
+        val needed = mutableListOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+        )
+        if (Build.VERSION.SDK_INT >= 33) {
+            needed += Manifest.permission.POST_NOTIFICATIONS
+        }
+        val missing = needed.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) {
+            permissionLauncher.launch(missing.toTypedArray())
+        } else {
+            locationGranted.value = true
         }
     }
 }
