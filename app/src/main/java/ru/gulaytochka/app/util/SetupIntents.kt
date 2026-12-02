@@ -22,11 +22,14 @@ object SetupIntents {
     }
 
     fun openAppSettings(context: Context) {
-        val i = Intent(
-            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            Uri.fromParts("package", context.packageName, null),
-        )
-        context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            val i = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", context.packageName, null),
+            )
+            context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+        }
     }
 
     fun openPackageOrStore(context: Context, packageName: String, webFallback: String) {

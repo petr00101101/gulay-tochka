@@ -38,14 +38,8 @@ class FakeGpsEngine(context: Context) {
         var okCount = 0
         providers.forEach { name ->
             try {
-                // Do not remove existing provider every time — thrashing kills emulators.
-                val exists = try {
-                    locationManager.allProviders.contains(name) &&
-                        locationManager.isProviderEnabled(name)
-                } catch (_: Exception) {
-                    false
-                }
-                if (!exists) {
+                // Always try add — "already exists" is normal; never removeTestProvider
+                try {
                     @Suppress("DEPRECATION")
                     locationManager.addTestProvider(
                         name,
@@ -59,6 +53,8 @@ class FakeGpsEngine(context: Context) {
                         Criteria.POWER_LOW,
                         Criteria.ACCURACY_FINE,
                     )
+                } catch (_: IllegalArgumentException) {
+                    // Provider already registered
                 }
                 locationManager.setTestProviderEnabled(name, true)
                 okCount++
@@ -66,17 +62,6 @@ class FakeGpsEngine(context: Context) {
                 Log.w(TAG, "Mock location not allowed for $name", se)
                 denied = true
                 return false
-            } catch (e: IllegalArgumentException) {
-                // Provider may already exist as test provider
-                try {
-                    locationManager.setTestProviderEnabled(name, true)
-                    okCount++
-                } catch (se: SecurityException) {
-                    denied = true
-                    return false
-                } catch (_: Exception) {
-                    Log.w(TAG, "Cannot enable $name", e)
-                }
             } catch (e: Exception) {
                 Log.w(TAG, "ensureProviders $name failed", e)
             }
@@ -91,7 +76,6 @@ class FakeGpsEngine(context: Context) {
         if (!ensureProviders()) return false
         tick++
 
-        // Very light jitter — heavy fused/jitter loops glitch emulators
         val jitterMeters = 0.4 + Random.nextDouble() * 0.8
         val angle = (tick % 360) * Math.PI / 180.0
         val dLat = (jitterMeters * cos(angle)) / 111_320.0
@@ -140,14 +124,13 @@ class FakeGpsEngine(context: Context) {
                 locationManager.setTestProviderEnabled(name, false)
             } catch (_: Exception) {
             }
-            // Intentionally do NOT removeTestProvider — removal storms crash emulators.
         }
         ready = false
-        // keep denied flag so we don't spam retries after user denies mock app
     }
 
     fun resetDenied() {
         denied = false
+        ready = false
     }
 
     companion object {

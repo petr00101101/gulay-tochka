@@ -86,6 +86,13 @@ class FakeGpsService : Service() {
             while (isActive) {
                 val target = resolveTarget()
                 if (target == null) {
+                    val snap = (application as GulayApp).container.prefs.snapshot()
+                    if (!snap.scheduleEnabled && !snap.manualActive) {
+                        updateNotification("Подмена выключена")
+                        delay(300)
+                        stopEverything()
+                        return@launch
+                    }
                     updateNotification("Ожидание слота / точки")
                     delay(2_000)
                     continue

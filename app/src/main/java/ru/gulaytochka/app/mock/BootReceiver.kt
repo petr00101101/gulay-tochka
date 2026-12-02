@@ -18,8 +18,14 @@ class BootReceiver : BroadcastReceiver() {
                 val app = context.applicationContext as GulayApp
                 val snap = app.container.prefs.snapshot()
                 if (snap.scheduleEnabled || snap.manualActive) {
-                    ScheduleAlarms.reschedule(context)
-                    FakeGpsService.start(context)
+                    if (snap.scheduleEnabled) {
+                        ScheduleAlarms.reschedule(context)
+                    }
+                    if (FakeGpsService.hasLocationPermission(context)) {
+                        FakeGpsService.start(context)
+                    }
+                } else {
+                    ScheduleAlarms.cancel(context)
                 }
             } finally {
                 pending.finish()

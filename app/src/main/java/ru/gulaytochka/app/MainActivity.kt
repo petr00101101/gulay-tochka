@@ -11,7 +11,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -111,29 +114,34 @@ class MainActivity : ComponentActivity() {
                 }
 
                 if (editingPlace) {
-                    PlaceEditorScreen(
-                        hits = hits,
-                        searching = searching,
-                        reverseLabel = reverse,
-                        initialLat = geo?.first,
-                        initialLng = geo?.second,
-                        onSearch = vm::searchAddress,
-                        onReverse = vm::reverse,
-                        onSave = { name, address, lat, lng, regionKey ->
-                            vm.savePlace(name, address, lat, lng, regionKey)
-                            pendingGeo.value = null
-                            editingPlace = false
-                        },
-                        onBack = {
-                            vm.clearEditorState()
-                            pendingGeo.value = null
-                            editingPlace = false
-                        },
-                        parseCoords = vm::parseCoords,
-                        inCoverage = vm::inCoverage,
-                    )
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+                    ) {
+                        PlaceEditorScreen(
+                            hits = hits,
+                            searching = searching,
+                            reverseLabel = reverse,
+                            initialLat = geo?.first,
+                            initialLng = geo?.second,
+                            onSearch = vm::searchAddress,
+                            onReverse = vm::reverse,
+                            onSave = { name, address, lat, lng, regionKey ->
+                                vm.savePlace(name, address, lat, lng, regionKey)
+                                pendingGeo.value = null
+                                editingPlace = false
+                            },
+                            onBack = {
+                                vm.clearEditorState()
+                                pendingGeo.value = null
+                                editingPlace = false
+                            },
+                            parseCoords = vm::parseCoords,
+                            inCoverage = vm::inCoverage,
+                        )
+                    }
                 } else {
                     Scaffold(
+                        contentWindowInsets = WindowInsets.safeDrawing,
                         bottomBar = {
                             NavigationBar {
                                 NavigationBarItem(

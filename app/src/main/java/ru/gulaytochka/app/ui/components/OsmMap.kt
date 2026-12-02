@@ -72,6 +72,10 @@ fun OsmMap(
                 mapView.onPause()
             } catch (_: Exception) {
             }
+            try {
+                mapView.onDetach()
+            } catch (_: Exception) {
+            }
         }
     }
 

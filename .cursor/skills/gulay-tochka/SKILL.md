@@ -1,0 +1,22 @@
+---
+name: gulay-tochka
+description: >-
+  Project skill for «Гуляй, точка!» Fake GPS (Kotlin Compose). Use for any
+  change in this repo — mock GPS, schedule, OSM, build, bugfix, git push.
+---
+
+# Гуляй, точка! (project)
+
+Follow personal skill `gulay-tochka-android` and `android-kotlin-compose`.
+
+## Must not break
+
+- GPS+NETWORK mock only (no fused thrash)
+- Inclusive schedule end times
+- Cancel alarms when schedule off
+- Mock/location readiness before start
+- `geo:` deep link → place editor
+
+## Ship loop
+
+`assembleDebug` → `dist/gulay-tochka-debug.apk` → commit/push when asked.
