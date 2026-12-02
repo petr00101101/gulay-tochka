@@ -290,8 +290,13 @@ fun ScheduleScreen(
                         Switch(
                             checked = slot.enabled,
                             onCheckedChange = { on ->
-                                if (slot.id == editingId) enabled = on
-                                onSave(slot.copy(enabled = on))
+                                if (on && slot.daysMask == 0) {
+                                    loadSlot(slot)
+                                    formError = "Выберите дни — без них слот не включить"
+                                } else {
+                                    if (slot.id == editingId) enabled = on
+                                    onSave(slot.copy(enabled = on))
+                                }
                             },
                         )
                     }

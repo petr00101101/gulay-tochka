@@ -116,7 +116,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 snap.manualActive -> ScheduleAlarms.ensureManualWatchdogNow(app)
                 else -> ScheduleAlarms.cancelNow(app)
             }
-            if (snap.scheduleEnabled || snap.manualActive) {
+            if (!FakeGpsService.hasLocationPermission(app)) {
+                if (snap.scheduleEnabled || snap.manualActive) {
+                    FakeGpsService.stop(app)
+                }
+            } else if (snap.scheduleEnabled || snap.manualActive) {
                 FakeGpsService.refresh(app)
             }
             rebuildToday()
@@ -405,8 +409,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 toast("Адрес для слота не найден — выберите другой")
                 return@launch
             }
-            val normalized = if (slot.daysMask == 0) slot.copy(daysMask = 0b1111111) else slot
-            val id = container.schedules.save(normalized)
+            if (slot.daysMask == 0) {
+                toast("Выберите хотя бы один день")
+                return@launch
+            }
+            val id = container.schedules.save(slot)
             if (id < 0L) {
                 toast("Не удалось сохранить слот")
                 return@launch

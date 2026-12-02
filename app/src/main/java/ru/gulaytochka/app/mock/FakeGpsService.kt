@@ -106,6 +106,11 @@ class FakeGpsService : Service() {
             loopJob = scope.launch {
                 var failStreak = 0
                 while (isActive) {
+                    if (!hasLocationPermission(this@FakeGpsService)) {
+                        updateNotification("Нет разрешения геолокации — подмена остановлена")
+                        stopEverything()
+                        return@launch
+                    }
                     val target = resolveTarget()
                     if (target == null) {
                         val snap = (application as GulayApp).container.prefs.snapshot()
