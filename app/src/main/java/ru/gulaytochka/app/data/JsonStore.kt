@@ -1,6 +1,7 @@
 package ru.gulaytochka.app.data
 
 import android.content.Context
+import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,46 +21,64 @@ class JsonStore(context: Context) {
 
     private fun load(): AppData {
         if (!file.exists()) {
-            // First launch: seed a Moscow demo place so the app is usable immediately
-            val seed = AppData(
-                places = listOf(
-                    PlaceEntity(
-                        id = 1,
-                        name = "Красная площадь",
-                        address = "Москва, Красная площадь",
-                        lat = 55.7539,
-                        lng = 37.6208,
-                        regionKey = "msk",
-                    ),
-                ),
-                slots = listOf(
-                    ScheduleSlotEntity(
-                        id = 1,
-                        placeId = 1,
-                        daysMask = 0b1111111,
-                        startMinutes = 0,
-                        endMinutes = 23 * 60 + 59,
-                        enabled = true,
-                    ),
-                ),
-                nextPlaceId = 2,
-                nextSlotId = 2,
-            )
-            runCatching { file.writeText(json.encodeToString(seed)) }
+            val seed = defaultSeed()
+            runCatching { atomicWrite(seed) }
             return seed
         }
-        return runCatching { json.decodeFromString<AppData>(file.readText()) }.getOrElse { AppData() }
+        return runCatching {
+            json.decodeFromString<AppData>(file.readText())
+        }.getOrElse { err ->
+            Log.e(TAG, "Corrupt gulay_data.json — backing up", err)
+            runCatching {
+                val bak = File(file.parentFile, "gulay_data.corrupt.bak")
+                file.copyTo(bak, overwrite = true)
+            }
+            val empty = AppData()
+            runCatching { atomicWrite(empty) }
+            empty
+        }
+    }
+
+    private fun defaultSeed(): AppData = AppData(
+        places = listOf(
+            PlaceEntity(
+                id = 1,
+                name = "Красная площадь",
+                address = "Москва, Красная площадь",
+                lat = 55.7539,
+                lng = 37.6208,
+                regionKey = "msk",
+            ),
+        ),
+        slots = listOf(
+            ScheduleSlotEntity(
+                id = 1,
+                placeId = 1,
+                daysMask = 0b1111111,
+                startMinutes = 0,
+                endMinutes = 23 * 60 + 59,
+                enabled = true,
+            ),
+        ),
+        nextPlaceId = 2,
+        nextSlotId = 2,
+    )
+
+    private fun atomicWrite(data: AppData) {
+        val tmp = File(file.parentFile, "${file.name}.tmp")
+        tmp.writeText(json.encodeToString(data))
+        if (!tmp.renameTo(file)) {
+            file.writeText(tmp.readText())
+            tmp.delete()
+        }
     }
 
     private suspend fun mutate(transform: (AppData) -> AppData): AppData = mutex.withLock {
         val next = transform(_data.value)
-        runCatching {
-            val tmp = File(file.parentFile, "${file.name}.tmp")
-            tmp.writeText(json.encodeToString(next))
-            if (!tmp.renameTo(file)) {
-                file.writeText(tmp.readText())
-                tmp.delete()
-            }
+        val written = runCatching { atomicWrite(next) }
+        if (written.isFailure) {
+            Log.e(TAG, "Failed to persist gulay_data.json", written.exceptionOrNull())
+            return@withLock _data.value
         }
         _data.value = next
         next
@@ -125,5 +144,9 @@ class JsonStore(context: Context) {
 
     suspend fun deleteSlot(id: Long) {
         mutate { data -> data.copy(slots = data.slots.filterNot { it.id == id }) }
+    }
+
+    companion object {
+        private const val TAG = "JsonStore"
     }
 }

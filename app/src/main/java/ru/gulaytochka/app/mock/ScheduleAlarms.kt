@@ -37,6 +37,12 @@ object ScheduleAlarms {
 
                 cancelAll(appContext, am)
 
+                // Re-check after cancel — user may have disabled schedule mid-flight
+                val snap2 = app.container.prefs.snapshot()
+                if (!snap2.scheduleEnabled) {
+                    return@withLock
+                }
+
                 val boundaries = slots
                     .flatMap { listOf(it.slot.startMinutes, it.slot.endMinutes) }
                     .distinct()
@@ -72,8 +78,13 @@ object ScheduleAlarms {
     }
 
     fun cancel(context: Context) {
-        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        cancelAll(context.applicationContext, am)
+        val appContext = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            mutex.withLock {
+                val am = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                cancelAll(appContext, am)
+            }
+        }
     }
 
     private fun cancelAll(context: Context, am: AlarmManager) {

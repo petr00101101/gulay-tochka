@@ -217,9 +217,10 @@ fun PlaceEditorScreen(
                         tab = 1
                     }
                 }) { Text("Применить координаты") }
-                if (coordsRaw.isNotBlank() && parseCoords(coordsRaw) == null) {
+                val parsed = parseCoords(coordsRaw)
+                if (coordsRaw.isNotBlank() && parsed == null) {
                     Text("Не распознал координаты", color = MaterialTheme.colorScheme.error)
-                } else if (parseCoords(coordsRaw) != null && !inCoverage(lat, lng)) {
+                } else if (parsed != null && !inCoverage(parsed.first, parsed.second)) {
                     Text("Координаты вне зоны покрытия — всё равно можно сохранить")
                 }
             }

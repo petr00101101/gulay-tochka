@@ -97,7 +97,7 @@ class NominatimClient(
         return try {
             val req = Request.Builder()
                 .url(url)
-                .header("User-Agent", "GulayTochka/1.0.3 (Android; ru.gulaytochka.app)")
+                .header("User-Agent", "GulayTochka/1.0.7 (Android; ru.gulaytochka.app)")
                 .header("Accept", "application/json")
                 .header("Accept-Language", "ru")
                 .build()

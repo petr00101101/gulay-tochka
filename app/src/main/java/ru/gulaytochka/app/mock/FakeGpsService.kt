@@ -21,7 +21,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import ru.gulaytochka.app.GulayApp
 import ru.gulaytochka.app.MainActivity
 import ru.gulaytochka.app.R
@@ -35,7 +34,6 @@ class FakeGpsService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        isRunning = true
         engine = FakeGpsEngine(this)
     }
 
@@ -51,25 +49,25 @@ class FakeGpsService : Service() {
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                // Sticky restart / cold start: do not raise FGS if nothing to mock
-                val shouldRun = try {
-                    runBlocking {
-                        val snap = (application as GulayApp).container.prefs.snapshot()
-                        snap.scheduleEnabled || snap.manualActive
-                    }
-                } catch (e: Exception) {
-                    Log.w(TAG, "prefs check failed", e)
-                    true
-                }
-                if (!shouldRun) {
-                    stopSelf()
-                    return START_NOT_STICKY
-                }
+                // Must enter FGS quickly (no runBlocking). Then verify prefs async.
                 if (!enterForeground("Гуляй, точка! работает")) {
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                startLoop()
+                scope.launch {
+                    val shouldRun = try {
+                        val snap = (application as GulayApp).container.prefs.snapshot()
+                        snap.scheduleEnabled || snap.manualActive
+                    } catch (e: Exception) {
+                        Log.w(TAG, "prefs check failed — stopping", e)
+                        false
+                    }
+                    if (!shouldRun) {
+                        stopEverything()
+                        return@launch
+                    }
+                    startLoop()
+                }
             }
         }
         return START_STICKY
@@ -200,7 +198,6 @@ class FakeGpsService : Service() {
     }
 
     override fun onDestroy() {
-        isRunning = false
         loopJob?.cancel()
         loopJob = null
         try {
@@ -221,9 +218,6 @@ class FakeGpsService : Service() {
         private const val TAG = "FakeGpsService"
         const val ACTION_STOP = "ru.gulaytochka.app.STOP_FAKE_GPS"
         private const val NOTIF_ID = 42
-
-        @Volatile
-        private var isRunning: Boolean = false
 
         fun hasLocationPermission(context: Context): Boolean {
             val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
