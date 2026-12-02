@@ -121,6 +121,7 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(geo) {
                     if (geo != null) {
+                        vm.clearEditorState()
                         editingEntity = null
                         editingPlace = true
                         tab = 1

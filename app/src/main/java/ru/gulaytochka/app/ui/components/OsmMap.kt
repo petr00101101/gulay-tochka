@@ -34,6 +34,7 @@ fun OsmMap(
     val clickHandler = remember { ClickHolder(onMapClick) }
     clickHandler.onClick = onMapClick
     val lastPin = remember { DoubleArray(2) { Double.NaN } }
+    val lastCenter = remember { DoubleArray(2) { Double.NaN } }
 
     val mapView = remember {
         MapView(context).apply {
@@ -112,16 +113,29 @@ fun OsmMap(
                         title = "Точка"
                     }
                     map.overlays.add(marker)
-                    val moved = lastPin[0] != pinLat || lastPin[1] != pinLng
-                    if (moved) {
+                    val pinMoved = lastPin[0] != pinLat || lastPin[1] != pinLng
+                    if (pinMoved) {
                         map.controller.animateTo(GeoPoint(pinLat, pinLng))
                         lastPin[0] = pinLat
                         lastPin[1] = pinLng
+                        lastCenter[0] = centerLat
+                        lastCenter[1] = centerLng
+                    } else {
+                        // Region chip changed while pin stays — recenter viewport
+                        val centerMoved =
+                            lastCenter[0] != centerLat || lastCenter[1] != centerLng
+                        if (centerMoved) {
+                            map.controller.setCenter(GeoPoint(centerLat, centerLng))
+                            lastCenter[0] = centerLat
+                            lastCenter[1] = centerLng
+                        }
                     }
                 } else {
                     lastPin[0] = Double.NaN
                     lastPin[1] = Double.NaN
                     map.controller.setCenter(GeoPoint(centerLat, centerLng))
+                    lastCenter[0] = centerLat
+                    lastCenter[1] = centerLng
                 }
                 map.invalidate()
             } catch (_: Exception) {

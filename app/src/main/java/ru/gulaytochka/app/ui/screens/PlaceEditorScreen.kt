@@ -114,6 +114,13 @@ fun PlaceEditorScreen(
             }
             tab = 1
         } else if (initialLat != null && initialLng != null) {
+            // Fresh geo: / new pin — wipe stale form from a previous editor session
+            name = initialName.orEmpty()
+            address = initialAddress.orEmpty()
+            query = ""
+            coordsRaw = ""
+            saveError = null
+            didSearch = false
             lat = initialLat
             lng = initialLng
             region = Region.nearest(initialLat, initialLng)

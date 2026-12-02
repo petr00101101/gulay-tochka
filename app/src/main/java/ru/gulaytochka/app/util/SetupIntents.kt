@@ -23,6 +23,7 @@ object SetupIntents {
             } catch (_: ActivityNotFoundException) {
             }
         }
+        openAppSettings(context)
     }
 
     fun openAppSettings(context: Context) {

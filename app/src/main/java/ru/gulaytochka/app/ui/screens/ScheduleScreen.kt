@@ -367,7 +367,7 @@ private fun TimeField(
                 onValueChange = { v ->
                     val digits = v.filter { it.isDigit() }.take(2)
                     hourText = digits
-                    digits.toIntOrNull()?.coerceIn(0, 23)?.let(onHour)
+                    onHour(digits.toIntOrNull()?.coerceIn(0, 23) ?: 0)
                 },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
@@ -378,7 +378,7 @@ private fun TimeField(
                 onValueChange = { v ->
                     val digits = v.filter { it.isDigit() }.take(2)
                     minuteText = digits
-                    digits.toIntOrNull()?.coerceIn(0, 59)?.let(onMinute)
+                    onMinute(digits.toIntOrNull()?.coerceIn(0, 59) ?: 0)
                 },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
