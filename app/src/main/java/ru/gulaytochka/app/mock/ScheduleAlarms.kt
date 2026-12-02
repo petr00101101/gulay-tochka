@@ -7,23 +7,32 @@ import android.content.Intent
 import android.os.Build
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import ru.gulaytochka.app.GulayApp
+import ru.gulaytochka.app.data.SlotWithPlace
 import ru.gulaytochka.app.domain.ScheduleEvaluator
 import java.util.Calendar
 
 object ScheduleAlarms {
     private const val BOUNDARY_BASE = 1000
-    private const val BOUNDARY_MAX = 64
+    private const val BOUNDARY_MAX = 96
     private const val HOURLY_CODE = 999
 
     private val mutex = Mutex()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private data class Boundary(
+        val minutes: Int,
+        /** Calendar days when this wall-clock minute should fire (Mon=0…Sun=6). */
+        val dayMask: Int,
+    )
 
     fun reschedule(context: Context) {
         val appContext = context.applicationContext
-        CoroutineScope(Dispatchers.IO).launch {
+        scope.launch {
             mutex.withLock {
                 val app = appContext as? GulayApp ?: return@withLock
                 val am = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -43,22 +52,18 @@ object ScheduleAlarms {
                     return@withLock
                 }
 
-                val boundaries = slots
-                    .flatMap { listOf(it.slot.startMinutes, it.slot.endMinutes) }
-                    .distinct()
-                    .sorted()
+                collectBoundaries(slots)
                     .take(BOUNDARY_MAX)
-
-                boundaries.forEachIndexed { index, minutes ->
-                    val cal = nextOccurrence(minutes, slots.map { it.slot.daysMask })
-                    val pi = PendingIntent.getBroadcast(
-                        appContext,
-                        BOUNDARY_BASE + index,
-                        Intent(appContext, ScheduleAlarmReceiver::class.java),
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                    )
-                    setExact(am, cal.timeInMillis, pi)
-                }
+                    .forEachIndexed { index, boundary ->
+                        val cal = nextOccurrence(boundary.minutes, boundary.dayMask)
+                        val pi = PendingIntent.getBroadcast(
+                            appContext,
+                            BOUNDARY_BASE + index,
+                            Intent(appContext, ScheduleAlarmReceiver::class.java),
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                        )
+                        setExact(am, cal.timeInMillis, pi)
+                    }
 
                 val hourly = Calendar.getInstance().apply {
                     add(Calendar.HOUR_OF_DAY, 1)
@@ -79,12 +84,38 @@ object ScheduleAlarms {
 
     fun cancel(context: Context) {
         val appContext = context.applicationContext
-        CoroutineScope(Dispatchers.IO).launch {
+        scope.launch {
             mutex.withLock {
                 val am = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
                 cancelAll(appContext, am)
             }
         }
+    }
+
+    /**
+     * Same-day slots: start/end fire on days in the slot mask.
+     * Overnight slots: start on masked days; end fires on the *next* calendar day
+     * (tail morning), so Mon 22:00–06:00 gets a Tuesday 06:00 alarm.
+     */
+    private fun collectBoundaries(slots: List<SlotWithPlace>): List<Boundary> {
+        val out = LinkedHashSet<Pair<Int, Int>>()
+        for (swp in slots) {
+            val s = swp.slot
+            val mask = if (s.daysMask == 0) 0b1111111 else s.daysMask
+            out += s.startMinutes to mask
+            if (s.startMinutes < s.endMinutes) {
+                out += s.endMinutes to mask
+            } else if (s.startMinutes > s.endMinutes) {
+                var endMask = 0
+                for (bit in 0..6) {
+                    if ((mask shr bit) and 1 == 1) {
+                        endMask = endMask or (1 shl ((bit + 1) % 7))
+                    }
+                }
+                out += s.endMinutes to endMask
+            }
+        }
+        return out.map { Boundary(it.first, it.second) }
     }
 
     private fun cancelAll(context: Context, am: AlarmManager) {
@@ -128,13 +159,10 @@ object ScheduleAlarms {
         }
     }
 
-    /**
-     * Next wall-clock occurrence of [minutesOfDay], preferring a day that any slot mask allows.
-     * Falls back to tomorrow if no mask match within a week.
-     */
-    private fun nextOccurrence(minutesOfDay: Int, dayMasks: List<Int>): Calendar {
+    /** Next wall-clock occurrence of [minutesOfDay] on a day allowed by [dayMask]. */
+    private fun nextOccurrence(minutesOfDay: Int, dayMask: Int): Calendar {
         val clamped = minutesOfDay.coerceIn(0, 24 * 60 - 1)
-        val unionMask = dayMasks.fold(0) { acc, m -> acc or m }.let { if (it == 0) 0b1111111 else it }
+        val mask = if (dayMask == 0) 0b1111111 else dayMask
         val now = Calendar.getInstance()
 
         for (offset in 0..7) {
@@ -147,7 +175,7 @@ object ScheduleAlarms {
             }
             if (!target.after(now)) continue
             val bit = ScheduleEvaluator.dayBit(target)
-            if ((unionMask shr bit) and 1 == 1) return target
+            if ((mask shr bit) and 1 == 1) return target
         }
 
         return Calendar.getInstance().apply {

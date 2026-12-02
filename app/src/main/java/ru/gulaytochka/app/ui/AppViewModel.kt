@@ -184,7 +184,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         editorHint.value = null
     }
 
-    fun savePlace(name: String, address: String, lat: Double, lng: Double, regionKey: String, id: Long = 0) {
+    fun savePlace(
+        name: String,
+        address: String,
+        lat: Double,
+        lng: Double,
+        regionKey: String,
+        id: Long = 0,
+        onDone: (Boolean) -> Unit = {},
+    ) {
         viewModelScope.launch {
             val placeId = container.places.save(
                 PlaceEntity(
@@ -196,6 +204,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     regionKey = regionKey,
                 ),
             )
+            if (placeId < 0L) {
+                statusMessage.value = "Не удалось сохранить адрес на диск"
+                onDone(false)
+                return@launch
+            }
             // Keep manual pin coords in sync if this place is currently pinned
             val snap = container.prefs.snapshot()
             if (snap.manualActive && snap.manualPlaceId == placeId) {
@@ -209,7 +222,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 FakeGpsService.refresh(getApplication())
             }
             clearEditorState()
+            statusMessage.value = "Адрес сохранён"
             rebuildToday()
+            onDone(true)
         }
     }
 
@@ -222,7 +237,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             ) {
                 container.prefs.clearManualPin()
             }
-            container.places.delete(place)
+            val ok = container.places.delete(place)
+            if (!ok) {
+                statusMessage.value = "Не удалось удалить адрес"
+                return@launch
+            }
             ScheduleAlarms.reschedule(app)
             val after = container.prefs.snapshot()
             if (after.scheduleEnabled || after.manualActive) {
@@ -237,9 +256,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun saveSlot(slot: ScheduleSlotEntity) {
         viewModelScope.launch {
             val app = getApplication<Application>()
-            container.schedules.save(slot)
+            val id = container.schedules.save(slot)
+            if (id < 0L) {
+                statusMessage.value = "Не удалось сохранить слот"
+                return@launch
+            }
             ScheduleAlarms.reschedule(app)
             maybeRefreshService(app)
+            statusMessage.value = "Слот сохранён"
             rebuildToday()
         }
     }
@@ -247,7 +271,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteSlot(id: Long) {
         viewModelScope.launch {
             val app = getApplication<Application>()
-            container.schedules.delete(id)
+            val ok = container.schedules.delete(id)
+            if (!ok) {
+                statusMessage.value = "Не удалось удалить слот"
+                return@launch
+            }
             ScheduleAlarms.reschedule(app)
             maybeRefreshService(app)
             rebuildToday()

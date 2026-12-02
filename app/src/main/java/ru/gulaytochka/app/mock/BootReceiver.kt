@@ -24,6 +24,7 @@ class BootReceiver : BroadcastReceiver() {
                     if (FakeGpsService.hasLocationPermission(context)) {
                         FakeGpsService.start(context)
                     }
+                    // Without location permission alarms still re-arm; FGS waits until grant
                 } else {
                     ScheduleAlarms.cancel(context)
                 }

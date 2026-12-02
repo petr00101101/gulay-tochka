@@ -21,6 +21,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import ru.gulaytochka.app.GulayApp
 import ru.gulaytochka.app.MainActivity
 import ru.gulaytochka.app.R
@@ -29,7 +31,9 @@ import ru.gulaytochka.app.domain.ScheduleEvaluator
 
 class FakeGpsService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val loopMutex = Mutex()
     private var loopJob: Job? = null
+    private var providersIdle = true
     private lateinit var engine: FakeGpsEngine
 
     override fun onCreate() {
@@ -92,49 +96,61 @@ class FakeGpsService : Service() {
         }
     }
 
-    private fun startLoop() {
-        // Restart so a fresh start after fixing mock-app selection clears fail streak
-        loopJob?.cancel()
-        engine.resetDenied()
-        loopJob = scope.launch {
-            var failStreak = 0
-            while (isActive) {
-                val target = resolveTarget()
-                if (target == null) {
-                    val snap = (application as GulayApp).container.prefs.snapshot()
-                    if (!snap.scheduleEnabled && !snap.manualActive) {
-                        updateNotification("Подмена выключена")
-                        delay(300)
-                        stopEverything()
-                        return@launch
+    private suspend fun startLoop() {
+        loopMutex.withLock {
+            // Restart so a fresh start after fixing mock-app selection clears fail streak
+            loopJob?.cancel()
+            engine.resetDenied()
+            providersIdle = true
+            loopJob = scope.launch {
+                var failStreak = 0
+                while (isActive) {
+                    val target = resolveTarget()
+                    if (target == null) {
+                        val snap = (application as GulayApp).container.prefs.snapshot()
+                        if (!snap.scheduleEnabled && !snap.manualActive) {
+                            updateNotification("Подмена выключена")
+                            delay(300)
+                            stopEverything()
+                            return@launch
+                        }
+                        // Clear last mocked coords so apps don't keep a stuck pin between slots
+                        if (!providersIdle) {
+                            try {
+                                engine.shutdown()
+                            } catch (_: Exception) {
+                            }
+                            providersIdle = true
+                        }
+                        updateNotification("Ожидание слота / точки")
+                        delay(2_000)
+                        continue
                     }
-                    updateNotification("Ожидание слота / точки")
-                    delay(2_000)
-                    continue
-                }
-                val ok = try {
-                    engine.push(target.lat, target.lng)
-                } catch (e: Exception) {
-                    Log.e(TAG, "push crash guarded", e)
-                    false
-                }
-                if (ok) {
-                    failStreak = 0
-                    val until = target.untilMinutes
-                        ?.let { " до ${ScheduleEvaluator.formatMinutes(it)}" }
-                        .orEmpty()
-                    updateNotification("Сейчас: ${target.label}$until")
-                    delay(2_000) // slower = kinder to emulator
-                } else {
-                    failStreak++
-                    updateNotification("Выберите Гуляй, точка! в параметрах разработчика")
-                    if (failStreak >= 5) {
-                        updateNotification("Подмена остановлена — настройте параметры разработчика")
-                        delay(400)
-                        stopEverything()
-                        return@launch
+                    val ok = try {
+                        engine.push(target.lat, target.lng)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "push crash guarded", e)
+                        false
                     }
-                    delay(3_000)
+                    if (ok) {
+                        failStreak = 0
+                        providersIdle = false
+                        val until = target.untilMinutes
+                            ?.let { " до ${ScheduleEvaluator.formatMinutes(it)}" }
+                            .orEmpty()
+                        updateNotification("Сейчас: ${target.label}$until")
+                        delay(2_000) // slower = kinder to emulator
+                    } else {
+                        failStreak++
+                        updateNotification("Выберите Гуляй, точка! в параметрах разработчика")
+                        if (failStreak >= 8) {
+                            updateNotification("Ждём настройки mock location — сервис активен")
+                            failStreak = 0
+                            delay(8_000)
+                        } else {
+                            delay(3_000)
+                        }
+                    }
                 }
             }
         }

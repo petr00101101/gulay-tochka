@@ -16,14 +16,16 @@ class PlaceRepository(private val store: JsonStore) {
     fun observe() = store.observePlaces()
     suspend fun all() = store.allPlaces()
     suspend fun get(id: Long) = store.getPlace(id)
+    /** @return id or -1 on persist failure */
     suspend fun save(place: PlaceEntity): Long = store.savePlace(place)
-    suspend fun delete(place: PlaceEntity) = store.deletePlace(place)
+    suspend fun delete(place: PlaceEntity): Boolean = store.deletePlace(place)
 }
 
 class ScheduleRepository(private val store: JsonStore) {
     fun observeSlots() = store.observeSlots()
     suspend fun allSlots() = store.allSlots()
     suspend fun enabledWithPlaces() = store.enabledWithPlaces()
+    /** @return id or -1 on persist failure */
     suspend fun save(slot: ScheduleSlotEntity): Long = store.saveSlot(slot)
-    suspend fun delete(id: Long) = store.deleteSlot(id)
+    suspend fun delete(id: Long): Boolean = store.deleteSlot(id)
 }

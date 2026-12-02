@@ -130,10 +130,15 @@ class MainActivity : ComponentActivity() {
                             initialLng = geo?.second,
                             onSearch = vm::searchAddress,
                             onReverse = vm::reverse,
-                            onSave = { name, address, lat, lng, regionKey ->
-                                vm.savePlace(name, address, lat, lng, regionKey)
-                                pendingGeo.value = null
-                                editingPlace = false
+                            onSave = { name, address, lat, lng, regionKey, onFinished ->
+                                vm.savePlace(name, address, lat, lng, regionKey) { ok ->
+                                    if (ok) {
+                                        pendingGeo.value = null
+                                        editingPlace = false
+                                    } else {
+                                        onFinished(false)
+                                    }
+                                }
                             },
                             onBack = {
                                 vm.clearEditorState()

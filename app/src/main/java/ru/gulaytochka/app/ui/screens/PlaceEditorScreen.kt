@@ -53,7 +53,14 @@ fun PlaceEditorScreen(
     initialLng: Double? = null,
     onSearch: (String, Region) -> Unit,
     onReverse: (Double, Double) -> Unit,
-    onSave: (name: String, address: String, lat: Double, lng: Double, regionKey: String) -> Unit,
+    onSave: (
+        name: String,
+        address: String,
+        lat: Double,
+        lng: Double,
+        regionKey: String,
+        onFinished: (Boolean) -> Unit,
+    ) -> Unit,
     onBack: () -> Unit,
     parseCoords: (String) -> Pair<Double, Double>?,
     inCoverage: (Double, Double) -> Boolean,
@@ -70,8 +77,10 @@ fun PlaceEditorScreen(
         mutableDoubleStateOf(initialLng ?: Region.MOSCOW.centerLng)
     }
     var address by remember { mutableStateOf("") }
+    var addressFromGeo by remember { mutableStateOf(true) }
     var didSearch by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
 
     LaunchedEffect(initialLat, initialLng) {
         if (initialLat != null && initialLng != null) {
@@ -79,12 +88,16 @@ fun PlaceEditorScreen(
             lng = initialLng
             region = Region.nearest(initialLat, initialLng)
             tab = 1
+            addressFromGeo = true
             onReverse(initialLat, initialLng)
         }
     }
 
     LaunchedEffect(reverseLabel) {
-        if (!reverseLabel.isNullOrBlank()) address = reverseLabel
+        // Don't overwrite an address the user already typed
+        if (!reverseLabel.isNullOrBlank() && addressFromGeo) {
+            address = reverseLabel
+        }
     }
 
     Column(
@@ -167,6 +180,7 @@ fun PlaceEditorScreen(
                                 lng = hit.lng
                                 region = Region.nearest(hit.lat, hit.lng)
                                 address = hit.displayName
+                                addressFromGeo = true
                                 tab = 1
                             }
                             .padding(12.dp),
@@ -189,6 +203,7 @@ fun PlaceEditorScreen(
                         lat = la
                         lng = ln
                         region = Region.nearest(la, ln)
+                        addressFromGeo = true
                         onReverse(la, ln)
                     },
                 )
@@ -213,6 +228,7 @@ fun PlaceEditorScreen(
                         lat = p.first
                         lng = p.second
                         region = Region.nearest(p.first, p.second)
+                        addressFromGeo = true
                         onReverse(p.first, p.second)
                         tab = 1
                     }
@@ -236,7 +252,10 @@ fun PlaceEditorScreen(
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = address,
-            onValueChange = { address = it },
+            onValueChange = {
+                address = it
+                addressFromGeo = false
+            },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Адрес") },
         )
@@ -247,23 +266,31 @@ fun PlaceEditorScreen(
         }
         Button(
             onClick = {
+                if (saving) return@Button
                 if (name.isBlank() && address.isBlank()) {
                     saveError = "Введите название или адрес"
                 } else {
                     saveError = null
-                        onSave(
-                            name,
-                            address.ifBlank { Formatters.coords(lat, lng) },
-                            lat,
-                            lng,
-                            region.key,
-                        )
+                    saving = true
+                    onSave(
+                        name,
+                        address.ifBlank { Formatters.coords(lat, lng) },
+                        lat,
+                        lng,
+                        region.key,
+                    ) { ok ->
+                        saving = false
+                        if (!ok) {
+                            saveError = "Не удалось сохранить — попробуйте ещё раз"
+                        }
+                    }
                 }
             },
+            enabled = !saving,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = River),
         ) {
-            Text("Сохранить адрес")
+            Text(if (saving) "Сохраняем…" else "Сохранить адрес")
         }
     }
 }
