@@ -60,6 +60,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private var searchJob: Job? = null
     private var reverseJob: Job? = null
+    private var searchSeq = 0
     private var reverseSeq = 0
 
     init {
@@ -133,8 +134,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refreshSetupHints() {
-        // Only surface blockers; do not wipe operational success messages
-        MockStatus.readinessMessage(getApplication())?.let { statusMessage.value = it }
+        val blocker = MockStatus.readinessMessage(getApplication())
+        if (blocker != null) {
+            statusMessage.value = blocker
+            return
+        }
+        // Clear stale Dev Options / permission blockers after the user fixed setup
+        val current = statusMessage.value.orEmpty()
+        val wasBlocking = current.contains("Нужно", ignoreCase = true) ||
+            current.contains("параметры разработчика", ignoreCase = true) ||
+            current.contains("mock location", ignoreCase = true) ||
+            current.contains("не запустится", ignoreCase = true) ||
+            current.contains("Без ")
+        if (wasBlocking) statusMessage.value = null
     }
 
     fun setScheduleEnabled(enabled: Boolean) {
@@ -355,22 +367,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun searchAddress(query: String, region: Region) {
         searchJob?.cancel()
+        val seq = ++searchSeq
         searchJob = viewModelScope.launch {
             searching.value = true
             try {
                 if (query.isBlank()) {
-                    searchHits.value = emptyList()
+                    if (seq == searchSeq) searchHits.value = emptyList()
                     return@launch
                 }
                 if (!getApplication<Application>().isOnline()) {
-                    searchHits.value = emptyList()
-                    editorHint.value = "Нет сети — поиск адреса недоступен"
+                    if (seq == searchSeq) {
+                        searchHits.value = emptyList()
+                        editorHint.value = "Нет сети — поиск адреса недоступен"
+                    }
                     return@launch
                 }
-                editorHint.value = null
-                searchHits.value = container.nominatim.search(query, region)
+                if (seq == searchSeq) editorHint.value = null
+                val hits = container.nominatim.search(query, region)
+                if (seq == searchSeq) searchHits.value = hits
             } finally {
-                searching.value = false
+                if (seq == searchSeq) searching.value = false
             }
         }
     }

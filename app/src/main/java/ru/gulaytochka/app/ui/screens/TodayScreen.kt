@@ -112,9 +112,11 @@ fun TodayScreen(
                     statusMessage.contains("Не удалось") ||
                     statusMessage.contains("Без ") ||
                     statusMessage.contains("не запустится") ||
+                    statusMessage.contains("не включено") ||
                     statusMessage.contains("Developer options") ||
                     statusMessage.contains("mock location", ignoreCase = true) ||
-                    statusMessage.contains("параметры разработчика", ignoreCase = true)
+                    statusMessage.contains("параметры разработчика", ignoreCase = true) ||
+                    statusMessage.contains("точные будильники", ignoreCase = true)
                 Text(
                     text = statusMessage,
                     color = if (blocking) MaterialTheme.colorScheme.error else Ink,

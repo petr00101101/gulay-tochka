@@ -114,17 +114,15 @@ class FakeGpsService : Service() {
                             stopEverything()
                             return@launch
                         }
-                        // Clear last mocked coords so apps don't keep a stuck pin between slots
-                        if (!providersIdle) {
-                            try {
-                                engine.shutdown()
-                            } catch (_: Exception) {
-                            }
-                            providersIdle = true
-                        }
+                        // Soft-pause between slots: stop pushing but keep providers registered
+                        // so the next slot can resume cleanly on emulator (full shutdown on stop only).
+                        providersIdle = true
                         updateNotification("Ожидание слота / точки")
                         delay(2_000)
                         continue
+                    }
+                    if (providersIdle) {
+                        engine.resetDenied()
                     }
                     val ok = try {
                         engine.push(target.lat, target.lng)

@@ -2,12 +2,14 @@ package ru.gulaytochka.app.data
 
 import android.content.Context
 import android.util.Log
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -113,7 +115,9 @@ class JsonStore(context: Context) {
     /** @return false if disk write failed — memory left unchanged */
     private suspend fun mutate(transform: (AppData) -> AppData): Boolean = mutex.withLock {
         val next = transform(_data.value)
-        val written = runCatching { atomicWrite(next) }
+        val written = withContext(Dispatchers.IO) {
+            runCatching { atomicWrite(next) }
+        }
         if (written.isFailure) {
             Log.e(TAG, "Failed to persist gulay_data.json", written.exceptionOrNull())
             return@withLock false
