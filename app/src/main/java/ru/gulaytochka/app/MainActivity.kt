@@ -90,6 +90,7 @@ class MainActivity : ComponentActivity() {
                 val hits by vm.searchHits.collectAsState()
                 val searching by vm.searching.collectAsState()
                 val reverse by vm.reverseLabel.collectAsState()
+                val editorHint by vm.editorHint.collectAsState()
                 val status by vm.statusMessage.collectAsState()
                 val hasLoc by locationGranted
                 val geo by pendingGeo
@@ -124,6 +125,7 @@ class MainActivity : ComponentActivity() {
                             hits = hits,
                             searching = searching,
                             reverseLabel = reverse,
+                            editorHint = editorHint,
                             initialLat = geo?.first,
                             initialLng = geo?.second,
                             onSearch = vm::searchAddress,

@@ -3,7 +3,9 @@ package ru.gulaytochka.app.util
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 
 object SetupIntents {
@@ -44,10 +46,7 @@ object SetupIntents {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         } catch (_: ActivityNotFoundException) {
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(webFallback))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
+            openUrl(context, webFallback)
         }
     }
 
@@ -63,7 +62,13 @@ object SetupIntents {
 
     fun isPackageInstalled(context: Context, packageName: String): Boolean =
         try {
-            context.packageManager.getPackageInfo(packageName, 0)
+            val pm = context.packageManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(packageName, 0)
+            }
             true
         } catch (_: Exception) {
             false

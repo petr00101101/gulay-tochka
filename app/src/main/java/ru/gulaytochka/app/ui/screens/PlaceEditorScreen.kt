@@ -47,6 +47,7 @@ fun PlaceEditorScreen(
     hits: List<GeoHit>,
     searching: Boolean,
     reverseLabel: String?,
+    editorHint: String? = null,
     initialLat: Double? = null,
     initialLng: Double? = null,
     onSearch: (String, Region) -> Unit,
@@ -134,7 +135,13 @@ fun PlaceEditorScreen(
                 ) {
                     Text(if (searching) "Ищем…" else "Найти")
                 }
-                if (didSearch && !searching && hits.isEmpty()) {
+                if (!editorHint.isNullOrBlank()) {
+                    Text(
+                        editorHint,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                } else if (didSearch && !searching && hits.isEmpty()) {
                     Text(
                         "Ничего не найдено — попробуйте другой запрос",
                         color = MaterialTheme.colorScheme.error,

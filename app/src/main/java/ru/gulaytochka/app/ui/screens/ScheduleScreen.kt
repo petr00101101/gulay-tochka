@@ -46,6 +46,7 @@ import ru.gulaytochka.app.ui.theme.River
 import ru.gulaytochka.app.ui.theme.Surface
 
 private val dayLabels = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+private const val DAY_MASK_ALL = 0b1111111
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -56,7 +57,7 @@ fun ScheduleScreen(
     onDelete: (Long) -> Unit,
 ) {
     var placeId by remember { mutableLongStateOf(0L) }
-    var daysMask by remember { mutableIntStateOf(0b1111111) } // all week — easier to test
+    var daysMask by remember { mutableIntStateOf(DAY_MASK_ALL) }
     var startH by remember { mutableIntStateOf(0) }
     var startM by remember { mutableIntStateOf(0) }
     var endH by remember { mutableIntStateOf(23) }
@@ -68,6 +69,7 @@ fun ScheduleScreen(
         if (places.isNotEmpty() && places.none { it.id == placeId }) {
             placeId = places.first().id
         }
+        if (places.isEmpty()) placeId = 0L
     }
 
     Column(
@@ -87,103 +89,117 @@ fun ScheduleScreen(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
         )
 
-        Column(
-            Modifier
-                .padding(16.dp)
-                .background(Surface, RoundedCornerShape(18.dp))
-                .padding(16.dp),
-        ) {
-            if (places.isEmpty()) {
-                Text("Сначала добавьте адрес во вкладке «Адреса»")
-            } else {
-                Box {
-                    val selected = places.find { it.id == placeId }
-                    OutlinedTextField(
-                        value = selected?.name ?: "Адрес",
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Адрес") },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = false,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                            disabledBorderColor = MaterialTheme.colorScheme.outline,
-                            disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        ),
-                    )
-                    Box(
-                        Modifier
-                            .matchParentSize()
-                            .clickable { placeMenu = true },
-                    )
-                    DropdownMenu(expanded = placeMenu, onDismissRequest = { placeMenu = false }) {
-                        places.forEach { p ->
-                            DropdownMenuItem(
-                                text = { Text(p.name) },
-                                onClick = {
-                                    placeId = p.id
-                                    placeMenu = false
-                                },
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    dayLabels.forEachIndexed { index, label ->
-                        val on = (daysMask shr index) and 1 == 1
-                        FilterChip(
-                            selected = on,
-                            onClick = {
-                                daysMask = if (on) daysMask and (1 shl index).inv() else daysMask or (1 shl index)
-                            },
-                            label = { Text(label) },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TimeField("С", startH, startM, { startH = it }, { startM = it }, Modifier.weight(1f))
-                    TimeField("До", endH, endM, { endH = it }, { endM = it }, Modifier.weight(1f))
-                }
-                formError?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
-                }
-                Spacer(Modifier.height(12.dp))
-                Button(
-                    onClick = {
-                        val start = startH * 60 + startM
-                        val end = endH * 60 + endM
-                        when {
-                            placeId == 0L -> formError = "Выберите адрес"
-                            daysMask == 0 -> formError = "Выберите хотя бы один день"
-                            start == end -> formError = "Время «с» и «до» не должны совпадать"
-                            else -> {
-                                formError = null
-                                onSave(
-                                    ScheduleSlotEntity(
-                                        placeId = placeId,
-                                        daysMask = daysMask,
-                                        startMinutes = start,
-                                        endMinutes = end,
-                                        enabled = true,
-                                    ),
-                                )
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = River),
-                ) {
-                    Text("Добавить слот")
-                }
-            }
-        }
-
         LazyColumn(
+            modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            item {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Surface, RoundedCornerShape(18.dp))
+                        .padding(16.dp),
+                ) {
+                    if (places.isEmpty()) {
+                        Text("Сначала добавьте адрес во вкладке «Адреса»")
+                    } else {
+                        Box {
+                            val selected = places.find { it.id == placeId }
+                            OutlinedTextField(
+                                value = selected?.name ?: "Адрес",
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Адрес") },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = false,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                                    disabledBorderColor = MaterialTheme.colorScheme.outline,
+                                    disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                ),
+                            )
+                            Box(
+                                Modifier
+                                    .matchParentSize()
+                                    .clickable { placeMenu = true },
+                            )
+                            DropdownMenu(
+                                expanded = placeMenu,
+                                onDismissRequest = { placeMenu = false },
+                            ) {
+                                places.forEach { p ->
+                                    DropdownMenuItem(
+                                        text = { Text(p.name) },
+                                        onClick = {
+                                            placeId = p.id
+                                            placeMenu = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            dayLabels.forEachIndexed { index, label ->
+                                val on = (daysMask shr index) and 1 == 1
+                                FilterChip(
+                                    selected = on,
+                                    onClick = {
+                                        daysMask = if (on) {
+                                            (daysMask and (1 shl index).inv()) and DAY_MASK_ALL
+                                        } else {
+                                            (daysMask or (1 shl index)) and DAY_MASK_ALL
+                                        }
+                                    },
+                                    label = { Text(label) },
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            TimeField("С", startH, startM, { startH = it }, { startM = it }, Modifier.weight(1f))
+                            TimeField("До", endH, endM, { endH = it }, { endM = it }, Modifier.weight(1f))
+                        }
+                        formError?.let {
+                            Text(
+                                it,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = {
+                                val start = startH * 60 + startM
+                                val end = endH * 60 + endM
+                                when {
+                                    placeId == 0L -> formError = "Выберите адрес"
+                                    daysMask == 0 -> formError = "Выберите хотя бы один день"
+                                    start == end -> formError = "Время «с» и «до» не должны совпадать"
+                                    else -> {
+                                        formError = null
+                                        onSave(
+                                            ScheduleSlotEntity(
+                                                placeId = placeId,
+                                                daysMask = daysMask,
+                                                startMinutes = start,
+                                                endMinutes = end,
+                                                enabled = true,
+                                            ),
+                                        )
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = River),
+                        ) {
+                            Text("Добавить слот")
+                        }
+                    }
+                }
+            }
+
             items(slots, key = { it.id }) { slot ->
                 val place = places.find { it.id == slot.placeId }
                 Column(
@@ -196,9 +212,13 @@ fun ScheduleScreen(
                         "${ScheduleEvaluator.formatMinutes(slot.startMinutes)} — ${ScheduleEvaluator.formatMinutes(slot.endMinutes)}",
                         style = MaterialTheme.typography.titleLarge,
                     )
-                    Text(place?.name ?: "Адрес #${slot.placeId}", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        dayLabels.filterIndexed { i, _ -> (slot.daysMask shr i) and 1 == 1 }.joinToString(" · "),
+                        place?.name ?: "Адрес #${slot.placeId}",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        dayLabels.filterIndexed { i, _ -> (slot.daysMask shr i) and 1 == 1 }
+                            .joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     TextButton(onClick = { onDelete(slot.id) }) { Text("Удалить") }

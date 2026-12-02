@@ -110,10 +110,11 @@ object ScheduleAlarms {
     }
 
     private fun nextOccurrence(minutesOfDay: Int): Calendar {
+        val clamped = minutesOfDay.coerceIn(0, 24 * 60 - 1)
         val now = Calendar.getInstance()
         val target = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, minutesOfDay / 60)
-            set(Calendar.MINUTE, minutesOfDay % 60)
+            set(Calendar.HOUR_OF_DAY, clamped / 60)
+            set(Calendar.MINUTE, clamped % 60)
             set(Calendar.SECOND, 1)
             set(Calendar.MILLISECOND, 0)
         }

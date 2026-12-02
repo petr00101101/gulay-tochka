@@ -24,6 +24,7 @@ import ru.gulaytochka.app.mock.FakeGpsService
 import ru.gulaytochka.app.mock.ScheduleAlarms
 import ru.gulaytochka.app.util.Formatters
 import ru.gulaytochka.app.util.MockStatus
+import ru.gulaytochka.app.util.isOnline
 
 data class TodayUi(
     val scheduleEnabled: Boolean = false,
@@ -52,6 +53,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val searchHits = MutableStateFlow<List<GeoHit>>(emptyList())
     val searching = MutableStateFlow(false)
     val reverseLabel = MutableStateFlow<String?>(null)
+    val editorHint = MutableStateFlow<String?>(null)
     val statusMessage = MutableStateFlow<String?>(null)
 
     init {
@@ -175,6 +177,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         searchHits.value = emptyList()
         reverseLabel.value = null
         searching.value = false
+        editorHint.value = null
     }
 
     fun savePlace(name: String, address: String, lat: Double, lng: Double, regionKey: String, id: Long = 0) {
@@ -258,11 +261,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             searching.value = true
             try {
-                searchHits.value = if (query.isBlank()) {
-                    emptyList()
-                } else {
-                    container.nominatim.search(query, region)
+                if (query.isBlank()) {
+                    searchHits.value = emptyList()
+                    return@launch
                 }
+                if (!getApplication<Application>().isOnline()) {
+                    searchHits.value = emptyList()
+                    editorHint.value = "Нет сети — поиск адреса недоступен"
+                    return@launch
+                }
+                editorHint.value = null
+                searchHits.value = container.nominatim.search(query, region)
             } finally {
                 searching.value = false
             }
@@ -271,8 +280,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun reverse(lat: Double, lng: Double) {
         viewModelScope.launch {
-            reverseLabel.value = container.nominatim.reverse(lat, lng)?.displayName
-                ?: Formatters.coords(lat, lng)
+            val fallback = Formatters.coords(lat, lng)
+            if (!getApplication<Application>().isOnline()) {
+                reverseLabel.value = fallback
+                return@launch
+            }
+            reverseLabel.value = container.nominatim.reverse(lat, lng)?.displayName ?: fallback
         }
     }
 

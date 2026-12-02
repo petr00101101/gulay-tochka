@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -22,8 +23,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import ru.gulaytochka.app.data.PlaceEntity
 import ru.gulaytochka.app.ui.theme.Fog
@@ -38,6 +44,8 @@ fun PlacesScreen(
     onDelete: (PlaceEntity) -> Unit,
     onPinNow: (PlaceEntity) -> Unit,
 ) {
+    var pendingDelete by remember { mutableStateOf<PlaceEntity?>(null) }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -53,7 +61,7 @@ fun PlacesScreen(
         ) {
             Text("Адреса", style = MaterialTheme.typography.headlineMedium)
             FloatingActionButton(onClick = onAdd, containerColor = River) {
-                Icon(Icons.Default.Add, contentDescription = "Добавить", tint = androidx.compose.ui.graphics.Color.White)
+                Icon(Icons.Default.Add, contentDescription = "Добавить", tint = Color.White)
             }
         }
         if (places.isEmpty()) {
@@ -64,7 +72,8 @@ fun PlacesScreen(
             )
         }
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(places, key = { it.id }) { place ->
@@ -85,12 +94,33 @@ fun PlacesScreen(
                             Icon(Icons.Default.MyLocation, contentDescription = null)
                             Text("  Сейчас здесь", modifier = Modifier.padding(start = 4.dp))
                         }
-                        IconButton(onClick = { onDelete(place) }) {
+                        IconButton(onClick = { pendingDelete = place }) {
                             Icon(Icons.Default.Delete, contentDescription = "Удалить")
                         }
                     }
                 }
             }
         }
+    }
+
+    pendingDelete?.let { place ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Удалить адрес?") },
+            text = {
+                Text("«${place.name}» и связанные слоты расписания будут удалены.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDelete(place)
+                        pendingDelete = null
+                    },
+                ) { Text("Удалить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("Отмена") }
+            },
+        )
     }
 }
