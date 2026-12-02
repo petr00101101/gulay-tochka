@@ -42,7 +42,7 @@ class NominatimClient(
             .addQueryParameter("limit", "8")
             .addQueryParameter("countrycodes", "ru")
             .addQueryParameter("accept-language", "ru")
-            .addQueryParameter("viewbox", CoverageBox.viewboxParam())
+            .addQueryParameter("viewbox", region.searchViewbox())
             .addQueryParameter("bounded", "1")
             .build()
         val body = executeThrottled(url.toString()) ?: return@withContext emptyList()

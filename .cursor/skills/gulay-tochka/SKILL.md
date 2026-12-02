@@ -12,6 +12,7 @@ Follow personal skill `gulay-tochka-android` and `android-kotlin-compose`.
 ## Must not break
 
 - GPS+NETWORK mock only (no fused thrash)
+- Coverage: Москва + МО + Тверь/Ярославль/Владимир/Рязань/Тула/Калуга/Смоленск
 - Inclusive schedule end times
 - Cancel alarms when schedule off
 - Mock/location readiness before start

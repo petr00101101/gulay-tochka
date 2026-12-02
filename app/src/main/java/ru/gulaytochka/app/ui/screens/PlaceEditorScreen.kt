@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import ru.gulaytochka.app.geo.CoverageBox
 import ru.gulaytochka.app.geo.GeoHit
 import ru.gulaytochka.app.geo.Region
 import ru.gulaytochka.app.ui.components.OsmMap
@@ -76,6 +77,7 @@ fun PlaceEditorScreen(
         if (initialLat != null && initialLng != null) {
             lat = initialLat
             lng = initialLng
+            region = Region.nearest(initialLat, initialLng)
             tab = 1
             onReverse(initialLat, initialLng)
         }
@@ -94,9 +96,15 @@ fun PlaceEditorScreen(
     ) {
         TextButton(onClick = onBack) { Text("← Назад") }
         Text("Новый адрес", style = MaterialTheme.typography.headlineMedium)
-        Text("Ищем в Москве, МО и Владимирской области", style = MaterialTheme.typography.bodyMedium)
+        Text(
+            CoverageBox.COVERAGE_LABEL,
+            style = MaterialTheme.typography.bodyMedium,
+        )
         Spacer(Modifier.height(8.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             Region.entries.forEach { r ->
                 FilterChip(
                     selected = region == r,
@@ -105,7 +113,7 @@ fun PlaceEditorScreen(
                         lat = r.centerLat
                         lng = r.centerLng
                     },
-                    label = { Text(r.title) },
+                    label = { Text(r.shortTitle) },
                 )
             }
         }
@@ -157,6 +165,7 @@ fun PlaceEditorScreen(
                             .clickable {
                                 lat = hit.lat
                                 lng = hit.lng
+                                region = Region.nearest(hit.lat, hit.lng)
                                 address = hit.displayName
                                 tab = 1
                             }
@@ -179,6 +188,7 @@ fun PlaceEditorScreen(
                     onMapClick = { la, ln ->
                         lat = la
                         lng = ln
+                        region = Region.nearest(la, ln)
                         onReverse(la, ln)
                     },
                 )
@@ -202,6 +212,7 @@ fun PlaceEditorScreen(
                     if (p != null) {
                         lat = p.first
                         lng = p.second
+                        region = Region.nearest(p.first, p.second)
                         onReverse(p.first, p.second)
                         tab = 1
                     }
@@ -209,7 +220,7 @@ fun PlaceEditorScreen(
                 if (coordsRaw.isNotBlank() && parseCoords(coordsRaw) == null) {
                     Text("Не распознал координаты", color = MaterialTheme.colorScheme.error)
                 } else if (parseCoords(coordsRaw) != null && !inCoverage(lat, lng)) {
-                    Text("Координаты вне зоны Москва/МО/Владимирская — всё равно можно сохранить")
+                    Text("Координаты вне зоны покрытия — всё равно можно сохранить")
                 }
             }
         }

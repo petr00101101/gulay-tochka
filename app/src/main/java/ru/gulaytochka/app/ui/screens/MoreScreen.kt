@@ -95,10 +95,8 @@ fun MoreScreen(
                 Text("Открыть настройки приложения")
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val am = remember {
-                    context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-                }
-                val canExact = remember { am.canScheduleExactAlarms() }
+                val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                val canExact = am.canScheduleExactAlarms()
                 if (!canExact) {
                     Spacer(Modifier.height(8.dp))
                     Button(
