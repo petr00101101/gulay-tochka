@@ -36,6 +36,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import ru.gulaytochka.app.data.PlaceEntity
 import ru.gulaytochka.app.geo.GeoIntentParser
 import ru.gulaytochka.app.mock.FakeGpsService
 import ru.gulaytochka.app.ui.AppViewModel
@@ -97,6 +98,7 @@ class MainActivity : ComponentActivity() {
 
                 var tab by remember { mutableStateOf(0) }
                 var editingPlace by remember { mutableStateOf(false) }
+                var editingEntity by remember { mutableStateOf<PlaceEntity?>(null) }
 
                 LaunchedEffect(Unit) {
                     if (!FakeGpsService.hasLocationPermission(this@MainActivity)) {
@@ -106,6 +108,7 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(geo) {
                     if (geo != null) {
+                        editingEntity = null
                         editingPlace = true
                         tab = 1
                     }
@@ -114,10 +117,12 @@ class MainActivity : ComponentActivity() {
                 BackHandler(enabled = editingPlace) {
                     vm.clearEditorState()
                     pendingGeo.value = null
+                    editingEntity = null
                     editingPlace = false
                 }
 
                 if (editingPlace) {
+                    val entity = editingEntity
                     androidx.compose.foundation.layout.Box(
                         Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
                     ) {
@@ -126,14 +131,26 @@ class MainActivity : ComponentActivity() {
                             searching = searching,
                             reverseLabel = reverse,
                             editorHint = editorHint,
-                            initialLat = geo?.first,
-                            initialLng = geo?.second,
+                            placeId = entity?.id ?: 0L,
+                            initialName = entity?.name,
+                            initialAddress = entity?.address,
+                            initialRegionKey = entity?.regionKey,
+                            initialLat = entity?.lat ?: geo?.first,
+                            initialLng = entity?.lng ?: geo?.second,
                             onSearch = vm::searchAddress,
                             onReverse = vm::reverse,
                             onSave = { name, address, lat, lng, regionKey, onFinished ->
-                                vm.savePlace(name, address, lat, lng, regionKey) { ok ->
+                                vm.savePlace(
+                                    name,
+                                    address,
+                                    lat,
+                                    lng,
+                                    regionKey,
+                                    id = entity?.id ?: 0L,
+                                ) { ok ->
                                     if (ok) {
                                         pendingGeo.value = null
+                                        editingEntity = null
                                         editingPlace = false
                                     } else {
                                         onFinished(false)
@@ -143,6 +160,7 @@ class MainActivity : ComponentActivity() {
                             onBack = {
                                 vm.clearEditorState()
                                 pendingGeo.value = null
+                                editingEntity = null
                                 editingPlace = false
                             },
                             parseCoords = vm::parseCoords,
@@ -195,6 +213,12 @@ class MainActivity : ComponentActivity() {
                                     places = places,
                                     onAdd = {
                                         pendingGeo.value = null
+                                        editingEntity = null
+                                        editingPlace = true
+                                    },
+                                    onEdit = { place ->
+                                        pendingGeo.value = null
+                                        editingEntity = place
                                         editingPlace = true
                                     },
                                     onDelete = vm::deletePlace,

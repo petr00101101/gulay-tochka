@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -25,6 +26,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,6 +37,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.util.Locale
@@ -42,6 +45,7 @@ import ru.gulaytochka.app.data.PlaceEntity
 import ru.gulaytochka.app.data.ScheduleSlotEntity
 import ru.gulaytochka.app.domain.ScheduleEvaluator
 import ru.gulaytochka.app.ui.theme.Fog
+import ru.gulaytochka.app.ui.theme.Ink
 import ru.gulaytochka.app.ui.theme.River
 import ru.gulaytochka.app.ui.theme.Surface
 
@@ -64,6 +68,7 @@ fun ScheduleScreen(
     var endM by remember { mutableIntStateOf(59) }
     var placeMenu by remember { mutableStateOf(false) }
     var formError by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteId by remember { mutableStateOf<Long?>(null) }
 
     LaunchedEffect(places) {
         if (places.isNotEmpty() && places.none { it.id == placeId }) {
@@ -208,10 +213,23 @@ fun ScheduleScreen(
                         .background(Surface, RoundedCornerShape(16.dp))
                         .padding(14.dp),
                 ) {
-                    Text(
-                        "${ScheduleEvaluator.formatMinutes(slot.startMinutes)} — ${ScheduleEvaluator.formatMinutes(slot.endMinutes)}",
-                        style = MaterialTheme.typography.titleLarge,
-                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "${ScheduleEvaluator.formatMinutes(slot.startMinutes)} — ${ScheduleEvaluator.formatMinutes(slot.endMinutes)}",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = if (slot.enabled) Ink else Ink.copy(alpha = 0.45f),
+                        )
+                        Switch(
+                            checked = slot.enabled,
+                            onCheckedChange = { on ->
+                                onSave(slot.copy(enabled = on))
+                            },
+                        )
+                    }
                     Text(
                         place?.name ?: "Адрес #${slot.placeId}",
                         style = MaterialTheme.typography.titleMedium,
@@ -221,10 +239,36 @@ fun ScheduleScreen(
                             .joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    TextButton(onClick = { onDelete(slot.id) }) { Text("Удалить") }
+                    if (!slot.enabled) {
+                        Text(
+                            "Выключен — не участвует в подмене",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Ink.copy(alpha = 0.55f),
+                        )
+                    }
+                    TextButton(onClick = { pendingDeleteId = slot.id }) { Text("Удалить") }
                 }
             }
         }
+    }
+
+    pendingDeleteId?.let { id ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteId = null },
+            title = { Text("Удалить слот?") },
+            text = { Text("Слот исчезнет из расписания. Адреса не удалятся.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDelete(id)
+                        pendingDeleteId = null
+                    },
+                ) { Text("Удалить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteId = null }) { Text("Отмена") }
+            },
+        )
     }
 }
 

@@ -35,6 +35,25 @@ class NominatimClient(
         } else {
             "${region.queryPrefix}, $query"
         }
+        val bounded = searchRequest(
+            q = q,
+            viewbox = region.searchViewbox(),
+            bounded = true,
+        )
+        if (bounded.isNotEmpty()) return@withContext bounded
+        // Edge of region / adjacent oblast: retry with full coverage, not hard-bounded
+        searchRequest(
+            q = q,
+            viewbox = CoverageBox.viewboxParam(),
+            bounded = false,
+        ).filter { CoverageBox.contains(it.lat, it.lng) }
+    }
+
+    private suspend fun searchRequest(
+        q: String,
+        viewbox: String,
+        bounded: Boolean,
+    ): List<GeoHit> {
         val url = "https://nominatim.openstreetmap.org/search".toHttpUrl().newBuilder()
             .addQueryParameter("q", q)
             .addQueryParameter("format", "json")
@@ -42,11 +61,11 @@ class NominatimClient(
             .addQueryParameter("limit", "8")
             .addQueryParameter("countrycodes", "ru")
             .addQueryParameter("accept-language", "ru")
-            .addQueryParameter("viewbox", region.searchViewbox())
-            .addQueryParameter("bounded", "1")
+            .addQueryParameter("viewbox", viewbox)
+            .addQueryParameter("bounded", if (bounded) "1" else "0")
             .build()
-        val body = executeThrottled(url.toString()) ?: return@withContext emptyList()
-        return@withContext try {
+        val body = executeThrottled(url.toString()) ?: return emptyList()
+        return try {
             val arr = JSONArray(body)
             buildList {
                 for (i in 0 until arr.length()) {
@@ -97,7 +116,7 @@ class NominatimClient(
         return try {
             val req = Request.Builder()
                 .url(url)
-                .header("User-Agent", "GulayTochka/1.0.7 (Android; ru.gulaytochka.app)")
+                .header("User-Agent", "GulayTochka/1.1.1 (Android; ru.gulaytochka.app)")
                 .header("Accept", "application/json")
                 .header("Accept-Language", "ru")
                 .build()

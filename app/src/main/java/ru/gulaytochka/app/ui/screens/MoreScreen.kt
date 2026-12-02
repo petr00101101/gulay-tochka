@@ -2,11 +2,14 @@ package ru.gulaytochka.app.ui.screens
 
 import android.Manifest
 import android.app.AlarmManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -203,6 +206,26 @@ fun MoreScreen(
                 selectedPackages = selectedPackages,
                 onPackagesChange = onPackagesChange,
             )
+            if (selectedPackages.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        val text = selectedPackages.sorted().joinToString("\n")
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("hide_mock_packages", text))
+                        Toast.makeText(
+                            context,
+                            "Скопировано ${selectedPackages.size} package names",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Скопировать package names") }
+                Text(
+                    "Вставьте список в scope Hide Mock / LSPosed. Само приложение mock не скрывает.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         }
 
         ExpandableCard(

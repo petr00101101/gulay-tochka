@@ -1,5 +1,6 @@
 package ru.gulaytochka.app.util
 
+import android.app.AlarmManager
 import android.app.AppOpsManager
 import android.content.Context
 import android.os.Build
@@ -31,6 +32,24 @@ object MockStatus {
             false
         }
     }
+
+    fun canExactAlarms(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        return try {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            am.canScheduleExactAlarms()
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    /** Non-blocking hint when schedule may drift without exact alarms. */
+    fun exactAlarmHint(context: Context): String? =
+        if (canExactAlarms(context)) {
+            null
+        } else {
+            "Разрешите точные будильники в Настройках"
+        }
 
     fun readinessMessage(context: Context): String? {
         return when {

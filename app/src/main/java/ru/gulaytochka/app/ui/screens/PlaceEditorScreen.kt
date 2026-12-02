@@ -49,6 +49,10 @@ fun PlaceEditorScreen(
     searching: Boolean,
     reverseLabel: String?,
     editorHint: String? = null,
+    placeId: Long = 0L,
+    initialName: String? = null,
+    initialAddress: String? = null,
+    initialRegionKey: String? = null,
     initialLat: Double? = null,
     initialLng: Double? = null,
     onSearch: (String, Region) -> Unit,
@@ -65,9 +69,16 @@ fun PlaceEditorScreen(
     parseCoords: (String) -> Pair<Double, Double>?,
     inCoverage: (Double, Double) -> Boolean,
 ) {
+    val editing = placeId != 0L
     var tab by remember { mutableIntStateOf(1) }
-    var region by remember { mutableStateOf(Region.MOSCOW) }
-    var name by remember { mutableStateOf("") }
+    var region by remember {
+        mutableStateOf(
+            initialRegionKey?.let { Region.fromKey(it) }
+                ?: initialLat?.let { la -> initialLng?.let { ln -> Region.nearest(la, ln) } }
+                ?: Region.MOSCOW,
+        )
+    }
+    var name by remember { mutableStateOf(initialName.orEmpty()) }
     var query by remember { mutableStateOf("") }
     var coordsRaw by remember { mutableStateOf("") }
     var lat by remember {
@@ -76,14 +87,25 @@ fun PlaceEditorScreen(
     var lng by remember {
         mutableDoubleStateOf(initialLng ?: Region.MOSCOW.centerLng)
     }
-    var address by remember { mutableStateOf("") }
-    var addressFromGeo by remember { mutableStateOf(true) }
+    var address by remember { mutableStateOf(initialAddress.orEmpty()) }
+    var addressFromGeo by remember { mutableStateOf(!editing && initialAddress.isNullOrBlank()) }
     var didSearch by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
 
-    LaunchedEffect(initialLat, initialLng) {
-        if (initialLat != null && initialLng != null) {
+    LaunchedEffect(placeId, initialLat, initialLng, initialName, initialAddress, initialRegionKey) {
+        if (editing) {
+            name = initialName.orEmpty()
+            address = initialAddress.orEmpty()
+            addressFromGeo = false
+            if (initialLat != null && initialLng != null) {
+                lat = initialLat
+                lng = initialLng
+                region = initialRegionKey?.let { Region.fromKey(it) }
+                    ?: Region.nearest(initialLat, initialLng)
+            }
+            tab = 1
+        } else if (initialLat != null && initialLng != null) {
             lat = initialLat
             lng = initialLng
             region = Region.nearest(initialLat, initialLng)
@@ -94,7 +116,6 @@ fun PlaceEditorScreen(
     }
 
     LaunchedEffect(reverseLabel) {
-        // Don't overwrite an address the user already typed
         if (!reverseLabel.isNullOrBlank() && addressFromGeo) {
             address = reverseLabel
         }
@@ -108,7 +129,10 @@ fun PlaceEditorScreen(
             .padding(16.dp),
     ) {
         TextButton(onClick = onBack) { Text("← Назад") }
-        Text("Новый адрес", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            if (editing) "Изменить адрес" else "Новый адрес",
+            style = MaterialTheme.typography.headlineMedium,
+        )
         Text(
             CoverageBox.COVERAGE_LABEL,
             style = MaterialTheme.typography.bodyMedium,
@@ -122,9 +146,8 @@ fun PlaceEditorScreen(
                 FilterChip(
                     selected = region == r,
                     onClick = {
+                        // Only switch search/map region — keep the pin where the user put it
                         region = r
-                        lat = r.centerLat
-                        lng = r.centerLng
                     },
                     label = { Text(r.shortTitle) },
                 )
@@ -218,7 +241,7 @@ fun PlaceEditorScreen(
                     value = coordsRaw,
                     onValueChange = { coordsRaw = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("55.7558, 37.6173") },
+                    label = { Text("55.7558, 37.6173 или 55,7558, 37,6173") },
                     singleLine = true,
                 )
                 Spacer(Modifier.height(8.dp))
@@ -290,7 +313,13 @@ fun PlaceEditorScreen(
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = River),
         ) {
-            Text(if (saving) "Сохраняем…" else "Сохранить адрес")
+            Text(
+                when {
+                    saving -> "Сохраняем…"
+                    editing -> "Сохранить изменения"
+                    else -> "Сохранить адрес"
+                },
+            )
         }
     }
 }

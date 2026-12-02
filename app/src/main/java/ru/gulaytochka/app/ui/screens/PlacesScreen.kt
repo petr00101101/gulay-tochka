@@ -1,6 +1,7 @@
 package ru.gulaytochka.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FloatingActionButton
@@ -41,6 +43,7 @@ import ru.gulaytochka.app.util.Formatters
 fun PlacesScreen(
     places: List<PlaceEntity>,
     onAdd: () -> Unit,
+    onEdit: (PlaceEntity) -> Unit,
     onDelete: (PlaceEntity) -> Unit,
     onPinNow: (PlaceEntity) -> Unit,
 ) {
@@ -81,6 +84,7 @@ fun PlacesScreen(
                     Modifier
                         .fillMaxWidth()
                         .background(Surface, RoundedCornerShape(18.dp))
+                        .clickable { onEdit(place) }
                         .padding(16.dp),
                 ) {
                     Text(place.name, style = MaterialTheme.typography.titleMedium)
@@ -89,10 +93,13 @@ fun PlacesScreen(
                         Formatters.coords(place.lat, place.lng),
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    Row {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { onPinNow(place) }) {
                             Icon(Icons.Default.MyLocation, contentDescription = null)
                             Text("  Сейчас здесь", modifier = Modifier.padding(start = 4.dp))
+                        }
+                        IconButton(onClick = { onEdit(place) }) {
+                            Icon(Icons.Default.Edit, contentDescription = "Изменить")
                         }
                         IconButton(onClick = { pendingDelete = place }) {
                             Icon(Icons.Default.Delete, contentDescription = "Удалить")

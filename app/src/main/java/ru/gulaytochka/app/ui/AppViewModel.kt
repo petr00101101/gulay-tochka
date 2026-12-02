@@ -119,18 +119,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     return@launch
                 }
             }
-            container.prefs.setScheduleEnabled(enabled)
             if (enabled) {
                 container.prefs.clearManualPin()
+                container.prefs.setScheduleEnabled(true)
                 ScheduleAlarms.reschedule(app)
                 val started = FakeGpsService.start(app)
+                if (!started) {
+                    container.prefs.setScheduleEnabled(false)
+                    ScheduleAlarms.cancel(app)
+                    statusMessage.value = "Не удалось запустить сервис подмены — расписание не включено"
+                    rebuildToday()
+                    return@launch
+                }
                 val active = ScheduleEvaluator.pickActive(container.schedules.enabledWithPlaces())
+                val exactHint = MockStatus.exactAlarmHint(app)
                 statusMessage.value = when {
-                    !started -> "Не удалось запустить сервис подмены"
+                    active == null && exactHint != null ->
+                        "Расписание включено — сейчас нет активного слота. $exactHint"
                     active == null -> "Расписание включено — сейчас нет активного слота"
+                    exactHint != null -> "Активно: ${active.label}. $exactHint"
                     else -> "Активно: ${active.label}"
                 }
             } else {
+                container.prefs.setScheduleEnabled(false)
                 ScheduleAlarms.cancel(app)
                 val snap = container.prefs.snapshot()
                 if (!snap.manualActive) FakeGpsService.stop(app)
@@ -147,6 +158,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 statusMessage.value = it
                 return@launch
             }
+            val prevSchedule = container.prefs.snapshot().scheduleEnabled
             container.prefs.setScheduleEnabled(false)
             ScheduleAlarms.cancel(app)
             container.prefs.setManualPin(
@@ -157,11 +169,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 label = place.name.ifBlank { place.address },
             )
             val started = FakeGpsService.start(app)
-            statusMessage.value = if (started) {
-                "Ручная точка: ${place.name}"
-            } else {
-                "Не удалось запустить подмену"
+            if (!started) {
+                container.prefs.clearManualPin()
+                if (prevSchedule) {
+                    container.prefs.setScheduleEnabled(true)
+                    ScheduleAlarms.reschedule(app)
+                }
+                statusMessage.value = "Не удалось запустить подмену"
+                rebuildToday()
+                return@launch
             }
+            statusMessage.value = "Ручная точка: ${place.name}"
             rebuildToday()
         }
     }
