@@ -32,6 +32,7 @@ class BootReceiver : BroadcastReceiver() {
                         }
                     } else {
                         ScheduleAlarms.cancelNow(context)
+                        FakeGpsService.stop(context)
                     }
                 }
             } finally {

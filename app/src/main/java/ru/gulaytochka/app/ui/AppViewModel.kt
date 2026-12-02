@@ -116,12 +116,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 snap.manualActive -> ScheduleAlarms.ensureManualWatchdogNow(app)
                 else -> ScheduleAlarms.cancelNow(app)
             }
-            if (!FakeGpsService.hasLocationPermission(app)) {
-                if (snap.scheduleEnabled || snap.manualActive) {
-                    FakeGpsService.stop(app)
-                }
-            } else if (snap.scheduleEnabled || snap.manualActive) {
-                FakeGpsService.refresh(app)
+            when {
+                !snap.scheduleEnabled && !snap.manualActive -> FakeGpsService.stop(app)
+                !FakeGpsService.hasLocationPermission(app) -> FakeGpsService.stop(app)
+                else -> FakeGpsService.refresh(app)
             }
             rebuildToday()
             applySetupHints(snap.scheduleEnabled)

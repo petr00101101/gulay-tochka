@@ -38,7 +38,10 @@ class TimeChangeReceiver : BroadcastReceiver() {
                                 FakeGpsService.refresh(context)
                             }
                         }
-                        else -> ScheduleAlarms.cancelNow(context)
+                        else -> {
+                            ScheduleAlarms.cancelNow(context)
+                            FakeGpsService.stop(context)
+                        }
                     }
                 }
             } finally {

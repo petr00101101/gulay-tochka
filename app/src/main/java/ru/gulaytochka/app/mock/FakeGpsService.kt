@@ -111,9 +111,21 @@ class FakeGpsService : Service() {
                         stopEverything()
                         return@launch
                     }
-                    val target = resolveTarget()
+                    val target = try {
+                        resolveTarget()
+                    } catch (e: Exception) {
+                        Log.e(TAG, "resolveTarget failed — stopping", e)
+                        stopEverything()
+                        return@launch
+                    }
                     if (target == null) {
-                        val snap = (application as GulayApp).container.prefs.snapshot()
+                        val snap = try {
+                            (application as GulayApp).container.prefs.snapshot()
+                        } catch (e: Exception) {
+                            Log.e(TAG, "prefs snapshot failed — stopping", e)
+                            stopEverything()
+                            return@launch
+                        }
                         if (!snap.scheduleEnabled && !snap.manualActive) {
                             updateNotification("Подмена выключена")
                             delay(300)
