@@ -28,6 +28,11 @@ import ru.gulaytochka.app.MainActivity
 import ru.gulaytochka.app.R
 import ru.gulaytochka.app.domain.ActiveTarget
 import ru.gulaytochka.app.domain.ScheduleEvaluator
+import ru.gulaytochka.app.util.MockStatus
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 class FakeGpsService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -50,14 +55,17 @@ class FakeGpsService : Service() {
             else -> {
                 if (!hasLocationPermission(this)) {
                     Log.w(TAG, "No location permission")
+                    signalStartResult(false)
                     stopSelf()
                     return START_NOT_STICKY
                 }
                 // Must enter FGS quickly (no runBlocking). Then verify prefs async.
                 if (!enterForeground("Гуляй, точка! работает")) {
+                    signalStartResult(false)
                     stopSelf()
                     return START_NOT_STICKY
                 }
+                signalStartResult(true)
                 scope.launch {
                     val shouldRun = try {
                         val snap = (application as GulayApp).container.prefs.snapshot()
@@ -75,6 +83,13 @@ class FakeGpsService : Service() {
                 // Sticky only after FGS is up; system may restart us while spoof is intended
                 return START_STICKY
             }
+        }
+    }
+
+    private fun signalStartResult(ok: Boolean) {
+        pendingStart.getAndSet(null)?.let { gate ->
+            gate.result.set(ok)
+            gate.latch.countDown()
         }
     }
 
@@ -255,6 +270,14 @@ class FakeGpsService : Service() {
         private const val TAG = "FakeGpsService"
         const val ACTION_STOP = "ru.gulaytochka.app.STOP_FAKE_GPS"
         private const val NOTIF_ID = 42
+        private const val START_WAIT_MS = 2_500L
+
+        private data class StartGate(
+            val latch: CountDownLatch = CountDownLatch(1),
+            val result: AtomicBoolean = AtomicBoolean(false),
+        )
+
+        private val pendingStart = AtomicReference<StartGate?>(null)
 
         fun hasLocationPermission(context: Context): Boolean {
             val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
@@ -262,8 +285,15 @@ class FakeGpsService : Service() {
             return fine == PackageManager.PERMISSION_GRANTED || coarse == PackageManager.PERMISSION_GRANTED
         }
 
+        /**
+         * Starts FGS and waits briefly until [startForeground] succeeds (or fails).
+         * Call from a background thread / coroutine — not the main thread.
+         */
         fun start(context: Context): Boolean {
             if (!hasLocationPermission(context)) return false
+            if (!MockStatus.hasNotifications(context)) return false
+            val gate = StartGate()
+            pendingStart.set(gate)
             val i = Intent(context, FakeGpsService::class.java)
             return try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -271,15 +301,22 @@ class FakeGpsService : Service() {
                 } else {
                     context.startService(i)
                 }
-                true
+                val confirmed = gate.latch.await(START_WAIT_MS, TimeUnit.MILLISECONDS) && gate.result.get()
+                if (!confirmed) {
+                    pendingStart.compareAndSet(gate, null)
+                    Log.w(TAG, "start not confirmed within ${START_WAIT_MS}ms")
+                }
+                confirmed
             } catch (e: IllegalStateException) {
-                // ForegroundServiceStartNotAllowedException (API 31+) and similar
+                pendingStart.compareAndSet(gate, null)
                 Log.e(TAG, "startForegroundService not allowed", e)
                 false
             } catch (e: SecurityException) {
+                pendingStart.compareAndSet(gate, null)
                 Log.e(TAG, "start SecurityException", e)
                 false
             } catch (e: Exception) {
+                pendingStart.compareAndSet(gate, null)
                 Log.e(TAG, "start failed", e)
                 false
             }
@@ -287,6 +324,10 @@ class FakeGpsService : Service() {
 
         fun stop(context: Context) {
             // Only stopService — never startForegroundService(ACTION_STOP) (FGS timeout crash)
+            pendingStart.getAndSet(null)?.let { gate ->
+                gate.result.set(false)
+                gate.latch.countDown()
+            }
             try {
                 context.stopService(Intent(context, FakeGpsService::class.java))
             } catch (_: Exception) {
@@ -295,7 +336,18 @@ class FakeGpsService : Service() {
 
         fun refresh(context: Context) {
             if (!hasLocationPermission(context)) return
-            start(context)
+            // Fire-and-forget revive — do not block receivers on start confirmation
+            if (!MockStatus.hasNotifications(context)) return
+            try {
+                val i = Intent(context, FakeGpsService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(i)
+                } else {
+                    context.startService(i)
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "refresh failed", e)
+            }
         }
     }
 }
