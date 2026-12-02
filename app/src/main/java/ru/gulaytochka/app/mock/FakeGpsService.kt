@@ -135,9 +135,10 @@ class FakeGpsService : Service() {
                     if (ok) {
                         failStreak = 0
                         providersIdle = false
-                        val until = target.untilMinutes
-                            ?.let { " до ${ScheduleEvaluator.formatMinutes(it)}" }
-                            .orEmpty()
+                        val until = target.untilMinutes?.let { m ->
+                            val t = ScheduleEvaluator.formatMinutes(m)
+                            if (target.untilNextDay) " до $t (завтра)" else " до $t"
+                        }.orEmpty()
                         updateNotification("Сейчас: ${target.label}$until")
                         delay(2_000) // slower = kinder to emulator
                     } else {

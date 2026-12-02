@@ -270,6 +270,7 @@ fun ScheduleScreen(
                         Switch(
                             checked = slot.enabled,
                             onCheckedChange = { on ->
+                                if (slot.id == editingId) enabled = on
                                 onSave(slot.copy(enabled = on))
                             },
                         )

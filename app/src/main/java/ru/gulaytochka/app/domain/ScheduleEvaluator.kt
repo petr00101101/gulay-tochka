@@ -10,6 +10,8 @@ data class ActiveTarget(
     val lng: Double,
     val placeId: Long?,
     val untilMinutes: Int?,
+    /** True when overnight evening leg ends after midnight (show «завтра»). */
+    val untilNextDay: Boolean = false,
     val source: String,
 )
 
@@ -64,12 +66,15 @@ object ScheduleEvaluator {
         }
         // Later start wins on overlap
         val best = matching.maxByOrNull { it.slot.startMinutes } ?: return null
+        val overnight = best.slot.startMinutes > best.slot.endMinutes
+        val now = nowMinutes(calendar)
         return ActiveTarget(
             label = best.place.name.ifBlank { best.place.address },
             lat = best.place.lat,
             lng = best.place.lng,
             placeId = best.place.id,
             untilMinutes = best.slot.endMinutes,
+            untilNextDay = overnight && now >= best.slot.startMinutes,
             source = "schedule",
         )
     }

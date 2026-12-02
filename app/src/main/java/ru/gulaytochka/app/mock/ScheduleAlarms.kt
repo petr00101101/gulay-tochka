@@ -71,19 +71,7 @@ object ScheduleAlarms {
                         setExact(am, triggerAt, pi)
                     }
 
-                val hourly = Calendar.getInstance().apply {
-                    add(Calendar.HOUR_OF_DAY, 1)
-                    set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 5)
-                    set(Calendar.MILLISECOND, 0)
-                }
-                val hourlyPi = PendingIntent.getBroadcast(
-                    appContext,
-                    HOURLY_CODE,
-                    Intent(appContext, ScheduleAlarmReceiver::class.java),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                )
-                setExact(am, hourly.timeInMillis, hourlyPi)
+                scheduleHourly(appContext, am)
             }
         }
     }
@@ -96,6 +84,41 @@ object ScheduleAlarms {
                 cancelAll(appContext, am)
             }
         }
+    }
+
+    /**
+     * When only a manual pin is active (schedule off), keep an hourly watchdog so OEM
+     * process death can revive FakeGpsService without opening the app.
+     */
+    fun ensureManualWatchdog(context: Context) {
+        val appContext = context.applicationContext
+        scope.launch {
+            mutex.withLock {
+                val am = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                // Drop schedule boundaries; keep/recreate hourly only
+                for (i in 0 until BOUNDARY_MAX) {
+                    cancelCode(appContext, am, BOUNDARY_BASE + i)
+                }
+                scheduleHourly(appContext, am)
+            }
+        }
+    }
+
+    private fun scheduleHourly(context: Context, am: AlarmManager) {
+        cancelCode(context, am, HOURLY_CODE)
+        val hourly = Calendar.getInstance().apply {
+            add(Calendar.HOUR_OF_DAY, 1)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 5)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val hourlyPi = PendingIntent.getBroadcast(
+            context,
+            HOURLY_CODE,
+            Intent(context, ScheduleAlarmReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        setExact(am, hourly.timeInMillis, hourlyPi)
     }
 
     /**

@@ -3,6 +3,7 @@ package ru.gulaytochka.app.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,6 +26,7 @@ import ru.gulaytochka.app.mock.ScheduleAlarms
 import ru.gulaytochka.app.util.Formatters
 import ru.gulaytochka.app.util.MockStatus
 import ru.gulaytochka.app.util.isOnline
+import java.util.Calendar
 
 data class TodayUi(
     val scheduleEnabled: Boolean = false,
@@ -56,6 +58,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val editorHint = MutableStateFlow<String?>(null)
     val statusMessage = MutableStateFlow<String?>(null)
 
+    private var searchJob: Job? = null
+    private var reverseJob: Job? = null
+    private var reverseSeq = 0
+
     init {
         viewModelScope.launch {
             combine(
@@ -66,9 +72,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             ) { _, _, _, _ -> }
                 .collect { rebuildToday() }
         }
+        // Align to wall-clock minute so slot boundaries refresh the «Сегодня» UI quickly
         viewModelScope.launch {
             while (isActive) {
-                delay(15_000)
+                val cal = Calendar.getInstance()
+                val msToNextMinute =
+                    ((60 - cal.get(Calendar.SECOND)) * 1000L - cal.get(Calendar.MILLISECOND))
+                        .coerceIn(500L, 60_000L)
+                delay(msToNextMinute)
                 rebuildToday()
             }
         }
@@ -110,7 +121,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             scheduleEnabled = prefs.scheduleEnabled,
             manualActive = prefs.manualActive,
             active = active,
-            upcoming = if (prefs.scheduleEnabled) {
+            // Hide "upcoming" while a manual pin is actively overriding the schedule
+            upcoming = if (prefs.scheduleEnabled && !prefs.manualActive) {
                 ScheduleEvaluator.nextUpcoming(withPlaces)
             } else {
                 null
@@ -157,9 +169,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             } else {
                 container.prefs.setScheduleEnabled(false)
-                ScheduleAlarms.cancel(app)
                 val snap = container.prefs.snapshot()
-                if (!snap.manualActive) FakeGpsService.stop(app)
+                if (snap.manualActive) {
+                    ScheduleAlarms.ensureManualWatchdog(app)
+                } else {
+                    ScheduleAlarms.cancel(app)
+                    FakeGpsService.stop(app)
+                }
                 statusMessage.value = null
             }
             rebuildToday()
@@ -189,6 +205,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 rebuildToday()
                 return@launch
             }
+            if (!scheduleOn) {
+                ScheduleAlarms.ensureManualWatchdog(app)
+            }
             statusMessage.value = if (scheduleOn) {
                 "Ручная точка: ${place.name} (расписание на паузе до сброса)"
             } else {
@@ -204,9 +223,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             container.prefs.clearManualPin()
             val snap = container.prefs.snapshot()
             if (!snap.scheduleEnabled) {
+                ScheduleAlarms.cancel(app)
                 FakeGpsService.stop(app)
                 statusMessage.value = null
             } else {
+                ScheduleAlarms.reschedule(app)
                 FakeGpsService.refresh(app)
                 statusMessage.value = "Ручная точка сброшена — снова по расписанию"
             }
@@ -215,6 +236,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearEditorState() {
+        searchJob?.cancel()
+        reverseJob?.cancel()
         searchHits.value = emptyList()
         reverseLabel.value = null
         searching.value = false
@@ -293,6 +316,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun saveSlot(slot: ScheduleSlotEntity) {
         viewModelScope.launch {
             val app = getApplication<Application>()
+            if (container.places.get(slot.placeId) == null) {
+                statusMessage.value = "Адрес для слота не найден — выберите другой"
+                return@launch
+            }
             val id = container.schedules.save(slot)
             if (id < 0L) {
                 statusMessage.value = "Не удалось сохранить слот"
@@ -327,7 +354,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun searchAddress(query: String, region: Region) {
-        viewModelScope.launch {
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
             searching.value = true
             try {
                 if (query.isBlank()) {
@@ -348,13 +376,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun reverse(lat: Double, lng: Double) {
-        viewModelScope.launch {
+        reverseJob?.cancel()
+        val seq = ++reverseSeq
+        reverseJob = viewModelScope.launch {
             val fallback = Formatters.coords(lat, lng)
             if (!getApplication<Application>().isOnline()) {
-                reverseLabel.value = fallback
+                if (seq == reverseSeq) reverseLabel.value = fallback
                 return@launch
             }
-            reverseLabel.value = container.nominatim.reverse(lat, lng)?.displayName ?: fallback
+            val label = container.nominatim.reverse(lat, lng)?.displayName ?: fallback
+            if (seq == reverseSeq) reverseLabel.value = label
         }
     }
 
