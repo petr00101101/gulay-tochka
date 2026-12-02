@@ -133,14 +133,18 @@ object ScheduleAlarms {
      * (tail morning), so Mon 22:00–06:00 gets a Tuesday 06:00 alarm.
      */
     private fun collectBoundaries(slots: List<SlotWithPlace>): List<Boundary> {
-        val out = LinkedHashSet<Pair<Int, Int>>()
+        // Merge day-masks per wall-clock minute so BOUNDARY_MAX covers more slots
+        val byMinute = linkedMapOf<Int, Int>()
+        fun add(minute: Int, mask: Int) {
+            byMinute[minute] = (byMinute[minute] ?: 0) or mask
+        }
         for (swp in slots) {
             val s = swp.slot
             val mask = ScheduleEvaluator.effectiveDaysMask(s.daysMask)
             if (mask == 0) continue // never-active slot — no boundary alarms
-            out += s.startMinutes to mask
+            add(s.startMinutes, mask)
             if (s.startMinutes < s.endMinutes) {
-                out += s.endMinutes to mask
+                add(s.endMinutes, mask)
             } else if (s.startMinutes > s.endMinutes) {
                 var endMask = 0
                 for (bit in 0..6) {
@@ -148,10 +152,10 @@ object ScheduleAlarms {
                         endMask = endMask or (1 shl ((bit + 1) % 7))
                     }
                 }
-                out += s.endMinutes to endMask
+                add(s.endMinutes, endMask)
             }
         }
-        return out.map { Boundary(it.first, it.second) }
+        return byMinute.map { (minute, mask) -> Boundary(minute, mask) }
     }
 
     private fun cancelBoundaries(context: Context, am: AlarmManager) {

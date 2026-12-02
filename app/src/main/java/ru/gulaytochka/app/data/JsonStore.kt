@@ -165,9 +165,11 @@ class JsonStore(context: Context) {
 
     suspend fun enabledWithPlaces(): List<SlotWithPlace> {
         val places = _data.value.places.associateBy { it.id }
-        return _data.value.slots.filter { it.enabled }.mapNotNull { slot ->
-            places[slot.placeId]?.let { SlotWithPlace(slot, it) }
-        }
+        return _data.value.slots
+            .filter { it.enabled && it.daysMask != 0 }
+            .mapNotNull { slot ->
+                places[slot.placeId]?.let { SlotWithPlace(slot, it) }
+            }
     }
 
     /** @return saved id, or -1 if persist failed */

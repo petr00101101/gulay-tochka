@@ -6,23 +6,30 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +38,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import ru.gulaytochka.app.geo.CoverageBox
@@ -125,13 +133,21 @@ fun PlaceEditorScreen(
         Modifier
             .fillMaxSize()
             .background(Fog)
+            .imePadding()
             .padding(16.dp),
     ) {
-        TextButton(onClick = onBack) { Text("← Назад") }
-        Text(
-            if (editing) "Изменить адрес" else "Новый адрес",
-            style = MaterialTheme.typography.headlineMedium,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Назад",
+                )
+            }
+            Text(
+                if (editing) "Изменить адрес" else "Новый адрес",
+                style = MaterialTheme.typography.headlineMedium,
+            )
+        }
         Text(
             CoverageBox.COVERAGE_LABEL,
             style = MaterialTheme.typography.bodyMedium,
@@ -160,11 +176,7 @@ fun PlaceEditorScreen(
         }
         Spacer(Modifier.height(12.dp))
         when (tab) {
-            0 -> Column(
-                Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
-            ) {
+            0 -> Column(Modifier.weight(1f)) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -195,23 +207,25 @@ fun PlaceEditorScreen(
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
-                hits.forEach { hit ->
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 6.dp)
-                            .background(Surface, RoundedCornerShape(12.dp))
-                            .clickable {
-                                lat = hit.lat
-                                lng = hit.lng
-                                region = Region.nearest(hit.lat, hit.lng)
-                                address = hit.displayName
-                                addressFromGeo = true
-                                tab = 1
-                            }
-                            .padding(12.dp),
-                    ) {
-                        Text(hit.displayName, style = MaterialTheme.typography.bodyLarge)
+                LazyColumn(Modifier.weight(1f).padding(top = 8.dp)) {
+                    items(hits, key = { "${it.lat},${it.lng},${it.displayName}" }) { hit ->
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp)
+                                .background(Surface, RoundedCornerShape(12.dp))
+                                .clickable {
+                                    lat = hit.lat
+                                    lng = hit.lng
+                                    region = Region.nearest(hit.lat, hit.lng)
+                                    address = hit.displayName
+                                    addressFromGeo = true
+                                    tab = 1
+                                }
+                                .padding(12.dp),
+                        ) {
+                            Text(hit.displayName, style = MaterialTheme.typography.bodyLarge)
+                        }
                     }
                 }
             }

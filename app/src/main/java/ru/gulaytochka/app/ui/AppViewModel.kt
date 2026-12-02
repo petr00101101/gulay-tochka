@@ -128,7 +128,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun rebuildToday() {
         val app = getApplication<Application>()
-        val prefs = container.prefs.snapshot()
+        var prefs = container.prefs.snapshot()
+        // Heal orphan pin flag without coords (corrupt / partial DataStore)
+        if (prefs.manualActive && (prefs.manualLat == null || prefs.manualLng == null)) {
+            container.prefs.clearManualPin()
+            syncAlarmsAndService(app)
+            prefs = container.prefs.snapshot()
+        }
         val placeList = container.places.all()
         val fullSlots = container.schedules.allSlots()
         val withPlaces = container.schedules.enabledWithPlaces()

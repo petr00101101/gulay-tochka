@@ -21,3 +21,11 @@ Follow personal skill `gulay-tochka-android` and `android-kotlin-compose`.
 ## Ship loop
 
 `assembleDebug` → `dist/gulay-tochka-debug.apk` → commit/push when asked.
+
+## Unslop
+
+Project skill: `.cursor/skills/unslop-anything`. Chart: `.unslop-anything/chart.md`.
+
+```powershell
+npx --yes unslop-anything detect --platform mobile app/src/main
+```
