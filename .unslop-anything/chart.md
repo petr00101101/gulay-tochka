@@ -9,6 +9,11 @@ Visits: on
 2. Добавить адрес (поиск / карта / координаты) — «Адреса» → редактор
 3. Привязать слот по дням и времени — «Расписание»
 4. Выдать разрешения и выбрать mock-приложение — «Настройки»
+5. (Docs) Понять продукт и собрать APK — GitHub README
+
+## Docs
+- README is a site surface: product job first, screenshots, task path; no local machine paths
+- Tooling: unslop-anything (https://github.com/erkamyaman/unslop-anything)
 
 ## Users and context
 Один палец, на ходу или дома; нужен быстрый статус «где меня видят» и надёжный soft-mock без лишнего chrome.

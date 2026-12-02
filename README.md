@@ -1,155 +1,78 @@
 # Гуляй, точка!
 
-Системный **Fake GPS по расписанию** для Android.
+Fake GPS по расписанию для Android.
 
-Подменяет геопозицию так, чтобы её видели приложения, которые читают GPS системы: мессенджеры, карты, соцсети и рабочие клиенты.
-
-| | |
-|---|---|
-| Пакет | `ru.gulaytochka.app` |
-| Платформа | Android 8.0+ (API 26+) |
-| UI | Kotlin · Jetpack Compose · Material 3 |
-| Карты | OpenStreetMap (osmdroid) + Nominatim |
-| Лицензия | [MIT](LICENSE) |
-
-> **Важно:** это утилита для разработчиков и личных сценариев. Для работы нужен выбор приложения в **параметрах разработчика**. Часть приложений детектирует mock-локацию — для них есть гайд по «жёсткой» подмене (root / Magisk / Hide Mock), сам модуль Xposed в приложение **не встроен**.
-
----
-
-## Скриншоты
+Приложения читают системный GPS — Instagram, Telegram, карты, рабочие клиенты. Это приложение задаёт, **какую точку** они увидят: по слотам на неделю или одной кнопкой «сейчас здесь».
 
 <p align="center">
-  <img src="docs/screenshots/01-today.png" width="180" alt="Сегодня" />
-  <img src="docs/screenshots/02-places.png" width="180" alt="Адреса" />
-  <img src="docs/screenshots/03-schedule.png" width="180" alt="Расписание" />
-  <img src="docs/screenshots/04-settings.png" width="180" alt="Настройки" />
-  <img src="docs/screenshots/05-place-editor.png" width="180" alt="Редактор адреса" />
+  <img src="docs/screenshots/01-today.png" width="160" alt="Экран Сегодня: статус подмены и кнопка включения расписания" />
+  <img src="docs/screenshots/02-places.png" width="160" alt="Список адресов с Красной площадью" />
+  <img src="docs/screenshots/03-schedule.png" width="160" alt="Расписание: форма слота и активный интервал 00:00–23:59" />
+  <img src="docs/screenshots/04-settings.png" width="160" alt="Настройки: быстрый старт и мягкая подмена" />
+  <img src="docs/screenshots/05-place-editor.png" width="160" alt="Редактор адреса: карта OpenStreetMap и регионы" />
 </p>
 
-| Экран | Назначение |
-|-------|------------|
-| **Сегодня** | Статус подмены, включение расписания, подсказки по разрешениям |
-| **Адреса** | Список точек, «Сейчас здесь», редактирование |
-| **Расписание** | Слоты «с–до» по дням недели |
-| **Настройки** | Быстрый старт, мягкая / жёсткая подмена |
-| **Редактор** | Поиск, карта OSM или координаты |
+## Как пользоваться
 
----
-
-## Возможности
-
-- **Расписание** — несколько слотов в день, разные адреса; при пересечении действует слот с более поздним стартом; конец интервала **включительный** (00:00–23:59 = весь день)
-- **Ручная точка** — «сейчас здесь» поверх расписания, без сброса слотов
-- **Адреса** — поиск Nominatim, карта OpenStreetMap, ручной ввод координат  
-  зона: **Москва + МО + соседние области** (Тверь, Ярославль, Владимир, Рязань, Тула, Калуга, Смоленск)
-- **Fake GPS** — inject в провайдеры `gps` + `network`, лёгкий drift, foreground-сервис
-- **Надёжность** — точные / fallback-будильники, boot / quick boot, смена времени и часового пояса, hourly watchdog
-- **Deep link** — `geo:` открывает редактор адреса
-- **Настройки** — мягкая подмена без root; чеклист пакетов для Hide Mock / LSPosed
-
----
-
-## Быстрый старт на устройстве
-
-1. Установите debug-сборку (см. [Сборка](#сборка)).
-2. Выдайте **геолокацию** и **уведомления**.
-3. **Параметры разработчика** → приложение для фиктивных местоположений → **Гуляй, точка!**
+1. Соберите или установите APK (см. [Сборка](#сборка)).
+2. Выдайте геолокацию и уведомления.
+3. Параметры разработчика → **приложение для фиктивных местоположений** → Гуляй, точка!
 4. Добавьте адрес → слот → включите расписание на вкладке **Сегодня**.
-5. (Опционально) исключите приложение из оптимизации батареи и разрешите точные будильники.
 
-Если сервис не держится на OEM — сначала батарея и exact alarms, затем гайд «Жёсткая подмена» в настройках приложения.
+Если OEM убивает сервис — исключите приложение из оптимизации батареи и разрешите точные будильники. Root для мягкого режима не нужен.
 
----
+## Что умеет
+
+- Несколько слотов в день, разные адреса; при пересечении побеждает тот, что **начинается позже**; конец интервала включительный (`00:00–23:59` = весь день).
+- Ручная точка поверх расписания, без сброса слотов.
+- Адреса: поиск Nominatim, карта OpenStreetMap, координаты. Зона — Москва, МО и соседние области.
+- Inject только в `gps` + `network`, foreground-сервис, будильники, boot и смена времени.
+- Deep link `geo:` открывает редактор.
+- В настройках — мягкая подмена и чеклист пакетов для Hide Mock / LSPosed (модуль в APK **не** встроен).
+
+Пакет `ru.gulaytochka.app` · Android 8+ · Kotlin / Compose / Material 3 · MIT.
+
+## Честно про ограничения
+
+Без root Android помечает локацию как mock — часть приложений это видит. Жёсткая подмена (Magisk / Hide Mock) описана в приложении, но остаётся отдельным слоем.
+
+Нет облака и аналитики: адреса и слоты лежат на устройстве. Поиск адресов ходит в Nominatim; карта — тайлы OSM.
+
+Не для обхода законов, мошенничества или нарушения чужих ToS.
 
 ## Сборка
 
-Нужны **JDK 17**, **Android SDK** и переменная `ANDROID_HOME` (или `local.properties` со `sdk.dir`).
-
-### Android Studio
-
-1. `File → Open` → корень клонированного репозитория.
-2. Дождитесь sync Gradle.  
-   В `gradle.properties` включён `android.overridePathCheck=true` (нужно, если путь к проекту содержит не-ASCII символы).
-3. Run на телефоне или эмуляторе.
-
-### CLI
+Нужны JDK 17 и Android SDK (`ANDROID_HOME` или `sdk.dir` в локальном `local.properties` — файл в git не коммитится).
 
 ```bash
 ./gradlew assembleDebug
 ```
 
-Windows (PowerShell / cmd):
+Windows: `.\gradlew.bat assembleDebug`  
+APK: `app/build/outputs/apk/debug/app-debug.apk`
 
-```powershell
-.\gradlew.bat assembleDebug
-```
+В Android Studio откройте корень репозитория и Run. Если путь к проекту с не-ASCII символами — в `gradle.properties` уже есть `android.overridePathCheck=true`.
 
-APK:
+Не коммитьте абсолютные пути к JDK/SDK на вашей машине.
 
-```
-app/build/outputs/apk/debug/app-debug.apk
-```
-
-При желании можно скопировать в `dist/gulay-tochka-debug.apk` (папка `dist/` для локальной раздачи; `*.apk` в git не коммитятся).
-
-> Не коммитьте абсолютные пути к JDK/SDK и `local.properties` — они зависят от машины. Укажите SDK через `ANDROID_HOME` или локальный `local.properties` (уже в `.gitignore`).
-
----
-
-## Стек
-
-| Слой | Технологии |
-|------|------------|
-| UI | Jetpack Compose, Material 3, SplashScreen |
-| Данные | JSON-файл (места/слоты) + DataStore (флаги, ручной пин) |
-| Гео | osmdroid, Nominatim (OkHttp), без ключей Яндекс/Google |
-| Подмена | `LocationManager` test providers: **GPS + NETWORK only** |
-| Фон | FGS `location`, AlarmManager, Boot / Time receivers |
-
----
-
-## Структура репозитория
+## Репозиторий
 
 ```
 app/src/main/java/ru/gulaytochka/app/
-  ui/          # экраны Compose, ViewModel, тема
-  data/        # JSON store, prefs, контейнер
-  geo/         # Nominatim, регионы, парсер координат, geo:
-  mock/        # FakeGpsEngine, сервис, alarms, receivers
-  domain/      # оценка активного / ближайшего слота
-  util/        # MockStatus, SetupIntents, Hide Mock catalog
-docs/screenshots/   # скриншоты для README
-design/             # исходники иконки и splash
+  ui/       экраны Compose, ViewModel, тема
+  data/     JSON store, prefs
+  geo/      Nominatim, регионы, geo:
+  mock/     FakeGpsEngine, FGS, alarms, receivers
+  domain/   активный и ближайший слот
+  util/     MockStatus, SetupIntents, Hide Mock catalog
+docs/screenshots/
 ```
 
----
+Issues и PR: https://github.com/petr00101101/gulay-tochka  
+Перед PR достаточно `./gradlew assembleDebug`.
 
-## Ограничения платформы
-
-- Без root Android помечает локацию как mock (`isFromMockProvider`) — часть приложений это видит.
-- Слой A (это приложение) отдаёт координаты всей системе через mock location API.
-- Слой B (Hide Mock / LSPosed) — опционально, вне APK; в UI только инструкция и список пакетов.
-- Приложение **не** предназначено для обхода законов, мошенничества или нарушения ToS сторонних сервисов. Используйте на свой страх и риск.
-
----
-
-## Конфиденциальность
-
-- Нет аналитики и рекламных SDK в текущей debug-сборке.
-- Адреса и слоты хранятся **локально** на устройстве (JSON + DataStore).
-- Поиск адресов ходит в публичный Nominatim (нужен интернет); карта — тайлы OSM.
-
----
-
-## Участие и поддержка
-
-Issues и PR приветствуются в репозитории:  
-https://github.com/petr00101101/gulay-tochka
-
-Перед PR: `./gradlew assembleDebug` должен проходить без ошибок.
-
----
+Оформление README и UI прогонялись через [unslop-anything](https://github.com/erkamyaman/unslop-anything).
 
 ## Лицензия
 
-[MIT](LICENSE) © авторы репозитория.
+[MIT](LICENSE)
