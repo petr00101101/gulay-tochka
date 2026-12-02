@@ -22,6 +22,15 @@ Follow Cursor rule `no-ai-writing-tells`: never use em dash or en dash character
 - Mock/location readiness before start
 - `geo:` deep link → place editor
 
+## Git author
+
+Owner: Petr (`petr00101101`), email `fish9991@yandex.ru`.
+Do not commit as `prybin@webim.ru` (old work mail). For commits in this repo use:
+
+```powershell
+git -c user.name="Petr" -c user.email="fish9991@yandex.ru" commit ...
+```
+
 ## Ship loop
 
 `assembleDebug` → `dist/gulay-tochka-debug.apk` → commit/push when asked.
