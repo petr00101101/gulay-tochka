@@ -68,7 +68,21 @@ fun MoreScreen(
     val magisk = remember { SetupIntents.isPackageInstalled(context, "com.topjohnwu.magisk") }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
-    ) { }
+    ) { result ->
+        val loc = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        val notifOk = if (Build.VERSION.SDK_INT >= 33) {
+            result[Manifest.permission.POST_NOTIFICATIONS] == true
+        } else {
+            true
+        }
+        val msg = when {
+            loc && notifOk -> "Разрешения выданы"
+            loc -> "Геолокация есть — выдайте уведомления"
+            else -> "Без геолокации подмена не запустится"
+        }
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+    }
 
     var openMessengers by remember { mutableStateOf(false) }
     var openMaps by remember { mutableStateOf(false) }
@@ -120,21 +134,17 @@ fun MoreScreen(
                 val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
                 if (!am.canScheduleExactAlarms()) {
                     Button(
-                        onClick = {
-                            try {
-                                context.startActivity(
-                                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                                        data = Uri.parse("package:${context.packageName}")
-                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    },
-                                )
-                            } catch (_: Exception) {
-                                SetupIntents.openAppSettings(context)
-                            }
-                        },
+                        onClick = { SetupIntents.openExactAlarmSettings(context) },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("Разрешить точные будильники") }
                 }
+            }
+            if (!SetupIntents.isIgnoringBatteryOptimizations(context)) {
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { SetupIntents.requestIgnoreBatteryOptimizations(context) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Исключить из оптимизации батареи") }
             }
             Spacer(Modifier.height(6.dp))
             ChecklistRow("Root / Magisk", if (hasSu || magisk) "обнаружен" else "не нужен для мягкого режима")

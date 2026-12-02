@@ -15,19 +15,20 @@ class BootReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val app = context.applicationContext as GulayApp
-                val snap = app.container.prefs.snapshot()
-                if (snap.scheduleEnabled || snap.manualActive) {
-                    when {
-                        snap.scheduleEnabled -> ScheduleAlarms.reschedule(context)
-                        snap.manualActive -> ScheduleAlarms.ensureManualWatchdog(context)
+                ReceiverWake.withLock(context, "boot") {
+                    val app = context.applicationContext as GulayApp
+                    val snap = app.container.prefs.snapshot()
+                    if (snap.scheduleEnabled || snap.manualActive) {
+                        when {
+                            snap.scheduleEnabled -> ScheduleAlarms.reschedule(context)
+                            snap.manualActive -> ScheduleAlarms.ensureManualWatchdog(context)
+                        }
+                        if (FakeGpsService.hasLocationPermission(context)) {
+                            FakeGpsService.start(context)
+                        }
+                    } else {
+                        ScheduleAlarms.cancel(context)
                     }
-                    if (FakeGpsService.hasLocationPermission(context)) {
-                        FakeGpsService.start(context)
-                    }
-                    // Without location permission alarms still re-arm; FGS waits until grant
-                } else {
-                    ScheduleAlarms.cancel(context)
                 }
             } finally {
                 pending.finish()

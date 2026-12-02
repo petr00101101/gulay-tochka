@@ -13,15 +13,17 @@ class ScheduleAlarmReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val app = context.applicationContext as? GulayApp
-                val snap = app?.container?.prefs?.snapshot()
-                if (snap != null && (snap.scheduleEnabled || snap.manualActive)) {
-                    FakeGpsService.refresh(context)
-                }
-                when {
-                    snap?.scheduleEnabled == true -> ScheduleAlarms.reschedule(context)
-                    snap?.manualActive == true -> ScheduleAlarms.ensureManualWatchdog(context)
-                    else -> ScheduleAlarms.cancel(context)
+                ReceiverWake.withLock(context, "alarm") {
+                    val app = context.applicationContext as? GulayApp
+                    val snap = app?.container?.prefs?.snapshot()
+                    if (snap != null && (snap.scheduleEnabled || snap.manualActive)) {
+                        FakeGpsService.refresh(context)
+                    }
+                    when {
+                        snap?.scheduleEnabled == true -> ScheduleAlarms.reschedule(context)
+                        snap?.manualActive == true -> ScheduleAlarms.ensureManualWatchdog(context)
+                        else -> ScheduleAlarms.cancel(context)
+                    }
                 }
             } finally {
                 pending.finish()

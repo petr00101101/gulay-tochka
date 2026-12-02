@@ -46,6 +46,8 @@ fun TodayScreen(
     onToggleSchedule: (Boolean) -> Unit,
     onClearManual: () -> Unit,
     onRequestPermission: () -> Unit,
+    onRequestExactAlarms: () -> Unit = {},
+    onRequestBatteryOpt: () -> Unit = {},
 ) {
     val active = ui.active != null
     val pulse = rememberInfiniteTransition(label = "pulse")
@@ -116,7 +118,9 @@ fun TodayScreen(
                     statusMessage.contains("Developer options") ||
                     statusMessage.contains("mock location", ignoreCase = true) ||
                     statusMessage.contains("параметры разработчика", ignoreCase = true) ||
-                    statusMessage.contains("точные будильники", ignoreCase = true)
+                    statusMessage.contains("точные будильники", ignoreCase = true) ||
+                    statusMessage.contains("оптимизации батареи", ignoreCase = true) ||
+                    statusMessage.contains("уведомлений", ignoreCase = true)
                 Text(
                     text = statusMessage,
                     color = if (blocking) MaterialTheme.colorScheme.error else Ink,
@@ -142,6 +146,31 @@ fun TodayScreen(
                     Text("Выдать геолокацию", style = MaterialTheme.typography.titleMedium)
                 }
                 Spacer(Modifier.height(10.dp))
+            }
+            if (ui.needsExactAlarms) {
+                Button(
+                    onClick = onRequestExactAlarms,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Signal, contentColor = Ink),
+                ) {
+                    Text("Разрешить точные будильники", style = MaterialTheme.typography.titleMedium)
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+            if (ui.needsBatteryOpt) {
+                Button(
+                    onClick = onRequestBatteryOpt,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Text("Исключить из оптимизации батареи", style = MaterialTheme.typography.titleMedium)
+                }
+                Spacer(Modifier.height(8.dp))
             }
             Button(
                 onClick = { onToggleSchedule(!ui.scheduleEnabled) },

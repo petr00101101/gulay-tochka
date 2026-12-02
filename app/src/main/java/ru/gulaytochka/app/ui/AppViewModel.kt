@@ -35,6 +35,8 @@ data class TodayUi(
     val upcoming: ActiveTarget? = null,
     val places: List<PlaceEntity> = emptyList(),
     val slots: List<ScheduleSlotEntity> = emptyList(),
+    val needsExactAlarms: Boolean = false,
+    val needsBatteryOpt: Boolean = false,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -90,18 +92,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { rebuildToday() }
     }
 
-    /** Resume: refresh UI and re-arm mock only if schedule/manual is active. */
+    /** Resume: re-arm alarms, refresh mock, update soft/hard setup hints. */
     fun onAppResumed() {
         viewModelScope.launch {
-            rebuildToday()
+            val app = getApplication<Application>()
             val snap = container.prefs.snapshot()
-            if (snap.scheduleEnabled || snap.manualActive) {
-                FakeGpsService.refresh(getApplication())
+            when {
+                snap.scheduleEnabled -> ScheduleAlarms.reschedule(app)
+                snap.manualActive -> ScheduleAlarms.ensureManualWatchdog(app)
             }
+            if (snap.scheduleEnabled || snap.manualActive) {
+                FakeGpsService.refresh(app)
+            }
+            rebuildToday()
+            applySetupHints(snap.scheduleEnabled)
         }
     }
 
     private suspend fun rebuildToday() {
+        val app = getApplication<Application>()
         val prefs = container.prefs.snapshot()
         val placeList = container.places.all()
         val fullSlots = container.schedules.allSlots()
@@ -130,22 +139,42 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             },
             places = placeList,
             slots = fullSlots,
+            needsExactAlarms = prefs.scheduleEnabled && !MockStatus.canExactAlarms(app),
+            needsBatteryOpt = (prefs.scheduleEnabled || prefs.manualActive) &&
+                MockStatus.needsBatteryOpt(app),
         )
     }
 
     fun refreshSetupHints() {
-        val blocker = MockStatus.readinessMessage(getApplication())
+        viewModelScope.launch {
+            val snap = container.prefs.snapshot()
+            applySetupHints(snap.scheduleEnabled)
+            rebuildToday()
+        }
+    }
+
+    private fun applySetupHints(scheduleEnabled: Boolean) {
+        val app = getApplication<Application>()
+        val blocker = MockStatus.readinessMessage(app)
         if (blocker != null) {
             statusMessage.value = blocker
             return
         }
-        // Clear stale Dev Options / permission blockers after the user fixed setup
+        val soft = MockStatus.softSetupHints(app, scheduleEnabled)
+        if (soft != null) {
+            statusMessage.value = soft
+            return
+        }
+        // Clear stale Dev Options / permission / exact / battery blockers after setup is fixed
         val current = statusMessage.value.orEmpty()
         val wasBlocking = current.contains("Нужно", ignoreCase = true) ||
             current.contains("параметры разработчика", ignoreCase = true) ||
             current.contains("mock location", ignoreCase = true) ||
             current.contains("не запустится", ignoreCase = true) ||
-            current.contains("Без ")
+            current.contains("Без ") ||
+            current.contains("точные будильники", ignoreCase = true) ||
+            current.contains("оптимизации батареи", ignoreCase = true) ||
+            current.contains("уведомлений", ignoreCase = true)
         if (wasBlocking) statusMessage.value = null
     }
 
@@ -171,12 +200,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     return@launch
                 }
                 val active = ScheduleEvaluator.pickActive(container.schedules.enabledWithPlaces())
-                val exactHint = MockStatus.exactAlarmHint(app)
+                val soft = MockStatus.softSetupHints(app, scheduleEnabled = true)
                 statusMessage.value = when {
-                    active == null && exactHint != null ->
-                        "Расписание включено — сейчас нет активного слота. $exactHint"
+                    active == null && soft != null ->
+                        "Расписание включено — сейчас нет активного слота. $soft"
                     active == null -> "Расписание включено — сейчас нет активного слота"
-                    exactHint != null -> "Активно: ${active.label}. $exactHint"
+                    soft != null -> "Активно: ${active.label}. $soft"
                     else -> "Активно: ${active.label}"
                 }
             } else {
@@ -220,10 +249,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (!scheduleOn) {
                 ScheduleAlarms.ensureManualWatchdog(app)
             }
-            statusMessage.value = if (scheduleOn) {
-                "Ручная точка: ${place.name} (расписание на паузе до сброса)"
-            } else {
-                "Ручная точка: ${place.name}"
+            val soft = MockStatus.mockAppHint(app)
+            statusMessage.value = buildString {
+                if (scheduleOn) {
+                    append("Ручная точка: ${place.name} (расписание на паузе до сброса)")
+                } else {
+                    append("Ручная точка: ${place.name}")
+                }
+                if (soft != null) append(" · ").append(soft)
             }
             rebuildToday()
         }

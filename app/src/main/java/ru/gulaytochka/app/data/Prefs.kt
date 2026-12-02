@@ -53,7 +53,16 @@ class Prefs(private val context: Context) {
         }
     }
 
-    suspend fun clearManualPin() = setManualPin(active = false)
+    /** Always wipe place/coords/label — not only the active flag. */
+    suspend fun clearManualPin() {
+        context.dataStore.edit { prefs ->
+            prefs[manualActive] = false
+            prefs.remove(manualPlaceId)
+            prefs.remove(manualLat)
+            prefs.remove(manualLng)
+            prefs.remove(manualLabel)
+        }
+    }
 
     suspend fun snapshot(): PrefsSnapshot {
         val p = context.dataStore.data.first()

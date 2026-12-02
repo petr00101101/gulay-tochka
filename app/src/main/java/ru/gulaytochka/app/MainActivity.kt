@@ -208,6 +208,12 @@ class MainActivity : ComponentActivity() {
                                     onToggleSchedule = vm::setScheduleEnabled,
                                     onClearManual = vm::clearManual,
                                     onRequestPermission = ::requestNeededPermissions,
+                                    onRequestExactAlarms = {
+                                        ru.gulaytochka.app.util.SetupIntents.openExactAlarmSettings(this@MainActivity)
+                                    },
+                                    onRequestBatteryOpt = {
+                                        ru.gulaytochka.app.util.SetupIntents.requestIgnoreBatteryOptimizations(this@MainActivity)
+                                    },
                                 )
                                 1 -> PlacesScreen(
                                     places = places,

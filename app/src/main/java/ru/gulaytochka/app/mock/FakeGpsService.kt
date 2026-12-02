@@ -254,6 +254,13 @@ class FakeGpsService : Service() {
                     context.startService(i)
                 }
                 true
+            } catch (e: IllegalStateException) {
+                // ForegroundServiceStartNotAllowedException (API 31+) and similar
+                Log.e(TAG, "startForegroundService not allowed", e)
+                false
+            } catch (e: SecurityException) {
+                Log.e(TAG, "start SecurityException", e)
+                false
             } catch (e: Exception) {
                 Log.e(TAG, "start failed", e)
                 false
