@@ -16,7 +16,7 @@ Follow Cursor rule `no-ai-writing-tells`: never use em dash or en dash character
 ## Must not break
 
 - GPS+NETWORK mock only (no fused thrash)
-- Coverage: Москва + МО + Тверь/Ярославль/Владимир/Рязань/Тула/Калуга/Смоленск
+- Worldwide places (no regional lock / countrycodes)
 - Inclusive schedule end times
 - Cancel alarms when schedule off
 - Mock/location readiness before start
@@ -42,3 +42,9 @@ Project skill: `.cursor/skills/unslop-anything`. Chart: `.unslop-anything/chart.
 ```powershell
 npx --yes unslop-anything detect --platform mobile app/src/main
 ```
+
+## Play Store review
+
+Skill: `.cursor/skills/appstore-review-skill` (`/playstore-review`).  
+Do not ship Magisk / LSPosed / Hide Mock evasion guides in the Play build.  
+Keep in-app Privacy Policy link (`PRIVACY.md`), `targetSdk` 36+, no `USE_EXACT_ALARM`, no cleartext.

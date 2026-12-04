@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -270,7 +271,8 @@ class FakeGpsService : Service() {
         private const val TAG = "FakeGpsService"
         const val ACTION_STOP = "ru.gulaytochka.app.STOP_FAKE_GPS"
         private const val NOTIF_ID = 42
-        private const val START_WAIT_MS = 2_500L
+        // Xiaomi/MIUI can be slow to deliver onStartCommand; keep under ANR but above OEM lag
+        private const val START_WAIT_MS = 8_000L
 
         private data class StartGate(
             val latch: CountDownLatch = CountDownLatch(1),
@@ -278,6 +280,7 @@ class FakeGpsService : Service() {
         )
 
         private val pendingStart = AtomicReference<StartGate?>(null)
+        private val startLock = Any()
 
         fun hasLocationPermission(context: Context): Boolean {
             val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
@@ -287,38 +290,48 @@ class FakeGpsService : Service() {
 
         /**
          * Starts FGS and waits briefly until [startForeground] succeeds (or fails).
-         * Call from a background thread / coroutine - not the main thread.
+         * MUST be called off the main thread: [onStartCommand] also runs on main, so awaiting
+         * the latch on main deadlocks until timeout (seen on Xiaomi Pad / MIUI).
+         * Serialized: parallel start() must not overwrite each other's StartGate.
          */
         fun start(context: Context): Boolean {
             if (!hasLocationPermission(context)) return false
             if (!MockStatus.hasNotifications(context)) return false
-            val gate = StartGate()
-            pendingStart.set(gate)
-            val i = Intent(context, FakeGpsService::class.java)
-            return try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(i)
-                } else {
-                    context.startService(i)
-                }
-                val confirmed = gate.latch.await(START_WAIT_MS, TimeUnit.MILLISECONDS) && gate.result.get()
-                if (!confirmed) {
+            check(Looper.myLooper() != Looper.getMainLooper()) {
+                "FakeGpsService.start must not run on main thread"
+            }
+            synchronized(startLock) {
+                val gate = StartGate()
+                pendingStart.set(gate)
+                val i = Intent(context, FakeGpsService::class.java)
+                return try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        context.startForegroundService(i)
+                    } else {
+                        context.startService(i)
+                    }
+                    val signaled = gate.latch.await(START_WAIT_MS, TimeUnit.MILLISECONDS)
+                    if (!signaled) {
+                        pendingStart.compareAndSet(gate, null)
+                        Log.w(TAG, "start not confirmed within ${START_WAIT_MS}ms - retrying refresh")
+                        // Intent may still be in flight; fire-and-forget revive, keep prefs
+                        refresh(context)
+                        return true
+                    }
+                    gate.result.get()
+                } catch (e: IllegalStateException) {
                     pendingStart.compareAndSet(gate, null)
-                    Log.w(TAG, "start not confirmed within ${START_WAIT_MS}ms")
+                    Log.e(TAG, "startForegroundService not allowed", e)
+                    false
+                } catch (e: SecurityException) {
+                    pendingStart.compareAndSet(gate, null)
+                    Log.e(TAG, "start SecurityException", e)
+                    false
+                } catch (e: Exception) {
+                    pendingStart.compareAndSet(gate, null)
+                    Log.e(TAG, "start failed", e)
+                    false
                 }
-                confirmed
-            } catch (e: IllegalStateException) {
-                pendingStart.compareAndSet(gate, null)
-                Log.e(TAG, "startForegroundService not allowed", e)
-                false
-            } catch (e: SecurityException) {
-                pendingStart.compareAndSet(gate, null)
-                Log.e(TAG, "start SecurityException", e)
-                false
-            } catch (e: Exception) {
-                pendingStart.compareAndSet(gate, null)
-                Log.e(TAG, "start failed", e)
-                false
             }
         }
 

@@ -2,10 +2,7 @@ package ru.gulaytochka.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,16 +37,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import ru.gulaytochka.app.geo.CoverageBox
 import ru.gulaytochka.app.geo.GeoHit
-import ru.gulaytochka.app.geo.Region
+import ru.gulaytochka.app.geo.MapDefaults
 import ru.gulaytochka.app.ui.components.OsmMap
 import ru.gulaytochka.app.ui.theme.Fog
+import ru.gulaytochka.app.ui.theme.Ink
+import ru.gulaytochka.app.ui.theme.Mist
 import ru.gulaytochka.app.ui.theme.River
 import ru.gulaytochka.app.ui.theme.Surface
 import ru.gulaytochka.app.util.Formatters
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlaceEditorScreen(
     hits: List<GeoHit>,
@@ -60,10 +56,9 @@ fun PlaceEditorScreen(
     placeId: Long = 0L,
     initialName: String? = null,
     initialAddress: String? = null,
-    initialRegionKey: String? = null,
     initialLat: Double? = null,
     initialLng: Double? = null,
-    onSearch: (String, Region) -> Unit,
+    onSearch: (String) -> Unit,
     onReverse: (Double, Double) -> Unit,
     onSave: (
         name: String,
@@ -71,29 +66,28 @@ fun PlaceEditorScreen(
         lat: Double,
         lng: Double,
         regionKey: String,
+        pinNow: Boolean,
         onFinished: (Boolean) -> Unit,
     ) -> Unit,
     onBack: () -> Unit,
     parseCoords: (String) -> Pair<Double, Double>?,
-    inCoverage: (Double, Double) -> Boolean,
 ) {
     val editing = placeId != 0L
     var tab by remember { mutableIntStateOf(1) }
-    var region by remember {
-        mutableStateOf(
-            initialRegionKey?.let { Region.fromKey(it) }
-                ?: initialLat?.let { la -> initialLng?.let { ln -> Region.nearest(la, ln) } }
-                ?: Region.MOSCOW,
-        )
-    }
     var name by remember { mutableStateOf(initialName.orEmpty()) }
     var query by remember { mutableStateOf("") }
     var coordsRaw by remember { mutableStateOf("") }
     var lat by remember {
-        mutableDoubleStateOf(initialLat ?: Region.MOSCOW.centerLat)
+        mutableDoubleStateOf(initialLat ?: MapDefaults.CENTER_LAT)
     }
     var lng by remember {
-        mutableDoubleStateOf(initialLng ?: Region.MOSCOW.centerLng)
+        mutableDoubleStateOf(initialLng ?: MapDefaults.CENTER_LNG)
+    }
+    var mapCenterLat by remember {
+        mutableDoubleStateOf(initialLat ?: MapDefaults.CENTER_LAT)
+    }
+    var mapCenterLng by remember {
+        mutableDoubleStateOf(initialLng ?: MapDefaults.CENTER_LNG)
     }
     var address by remember { mutableStateOf(initialAddress.orEmpty()) }
     var addressFromGeo by remember { mutableStateOf(!editing && initialAddress.isNullOrBlank()) }
@@ -101,7 +95,7 @@ fun PlaceEditorScreen(
     var saveError by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
 
-    LaunchedEffect(placeId, initialLat, initialLng, initialName, initialAddress, initialRegionKey) {
+    LaunchedEffect(placeId, initialLat, initialLng, initialName, initialAddress) {
         if (editing) {
             name = initialName.orEmpty()
             address = initialAddress.orEmpty()
@@ -109,12 +103,11 @@ fun PlaceEditorScreen(
             if (initialLat != null && initialLng != null) {
                 lat = initialLat
                 lng = initialLng
-                region = initialRegionKey?.let { Region.fromKey(it) }
-                    ?: Region.nearest(initialLat, initialLng)
+                mapCenterLat = initialLat
+                mapCenterLng = initialLng
             }
             tab = 1
         } else if (initialLat != null && initialLng != null) {
-            // Fresh geo: / new pin - wipe stale form from a previous editor session
             name = initialName.orEmpty()
             address = initialAddress.orEmpty()
             query = ""
@@ -123,7 +116,8 @@ fun PlaceEditorScreen(
             didSearch = false
             lat = initialLat
             lng = initialLng
-            region = Region.nearest(initialLat, initialLng)
+            mapCenterLat = initialLat
+            mapCenterLng = initialLng
             tab = 1
             addressFromGeo = true
             onReverse(initialLat, initialLng)
@@ -156,25 +150,10 @@ fun PlaceEditorScreen(
             )
         }
         Text(
-            CoverageBox.COVERAGE_LABEL,
+            "Поиск и карта по всему миру",
             style = MaterialTheme.typography.bodyMedium,
+            color = Mist,
         )
-        Spacer(Modifier.height(8.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Region.entries.forEach { r ->
-                FilterChip(
-                    selected = region == r,
-                    onClick = {
-                        // Only switch search/map region - keep the pin where the user put it
-                        region = r
-                    },
-                    label = { Text(r.shortTitle) },
-                )
-            }
-        }
         Spacer(Modifier.height(8.dp))
         TabRow(selectedTabIndex = tab, containerColor = Surface) {
             listOf("Поиск", "Карта", "Координаты").forEachIndexed { i, title ->
@@ -188,14 +167,14 @@ fun PlaceEditorScreen(
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Улица, дом…") },
+                    label = { Text("Город, улица, место…") },
                     singleLine = true,
                 )
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = {
                         didSearch = true
-                        onSearch(query, region)
+                        onSearch(query)
                     },
                     enabled = !searching && query.isNotBlank(),
                 ) {
@@ -224,7 +203,8 @@ fun PlaceEditorScreen(
                                 .clickable {
                                     lat = hit.lat
                                     lng = hit.lng
-                                    region = Region.nearest(hit.lat, hit.lng)
+                                    mapCenterLat = hit.lat
+                                    mapCenterLng = hit.lng
                                     address = hit.displayName
                                     addressFromGeo = true
                                     tab = 1
@@ -242,14 +222,16 @@ fun PlaceEditorScreen(
                         .fillMaxWidth()
                         .weight(1f)
                         .background(Surface, RoundedCornerShape(16.dp)),
-                    centerLat = region.centerLat,
-                    centerLng = region.centerLng,
+                    centerLat = mapCenterLat,
+                    centerLng = mapCenterLng,
                     pinLat = lat,
                     pinLng = lng,
+                    zoom = 12.0,
                     onMapClick = { la, ln ->
                         lat = la
                         lng = ln
-                        region = Region.nearest(la, ln)
+                        mapCenterLat = la
+                        mapCenterLng = ln
                         addressFromGeo = true
                         onReverse(la, ln)
                     },
@@ -269,7 +251,7 @@ fun PlaceEditorScreen(
                     value = coordsRaw,
                     onValueChange = { coordsRaw = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("55.7558, 37.6173 или 55,7558, 37,6173") },
+                    label = { Text("55.7558, 37.6173 или 40.7128, -74.0060") },
                     singleLine = true,
                 )
                 Spacer(Modifier.height(8.dp))
@@ -278,7 +260,8 @@ fun PlaceEditorScreen(
                     if (p != null) {
                         lat = p.first
                         lng = p.second
-                        region = Region.nearest(p.first, p.second)
+                        mapCenterLat = p.first
+                        mapCenterLng = p.second
                         addressFromGeo = true
                         onReverse(p.first, p.second)
                         tab = 1
@@ -287,8 +270,6 @@ fun PlaceEditorScreen(
                 val parsed = parseCoords(coordsRaw)
                 if (coordsRaw.isNotBlank() && parsed == null) {
                     Text("Не распознал координаты", color = MaterialTheme.colorScheme.error)
-                } else if (parsed != null && !inCoverage(parsed.first, parsed.second)) {
-                    Text("Координаты вне зоны покрытия - всё равно можно сохранить")
                 }
             }
         }
@@ -315,28 +296,39 @@ fun PlaceEditorScreen(
             Text(it, color = MaterialTheme.colorScheme.error)
             Spacer(Modifier.height(8.dp))
         }
-        Button(
-            onClick = {
-                if (saving) return@Button
-                if (name.isBlank() && address.isBlank()) {
-                    saveError = "Введите название или адрес"
-                } else {
-                    saveError = null
-                    saving = true
-                    onSave(
-                        name,
-                        address.ifBlank { Formatters.coords(lat, lng) },
-                        lat,
-                        lng,
-                        Region.nearest(lat, lng).key,
-                    ) { ok ->
-                        saving = false
-                        if (!ok) {
-                            saveError = "Не удалось сохранить - попробуйте ещё раз"
-                        }
-                    }
+        fun submit(pinNow: Boolean) {
+            if (saving) return
+            if (name.isBlank() && address.isBlank()) {
+                saveError = "Введите название или адрес"
+                return
+            }
+            saveError = null
+            saving = true
+            onSave(
+                name,
+                address.ifBlank { Formatters.coords(lat, lng) },
+                lat,
+                lng,
+                MapDefaults.REGION_KEY,
+                pinNow,
+            ) { ok ->
+                saving = false
+                if (!ok) {
+                    saveError = "Не удалось сохранить - попробуйте ещё раз"
                 }
-            },
+            }
+        }
+        Button(
+            onClick = { submit(pinNow = true) },
+            enabled = !saving,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Ink),
+        ) {
+            Text(if (saving) "Сохраняем…" else "Сохранить и включить сейчас")
+        }
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = { submit(pinNow = false) },
             enabled = !saving,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = River),
@@ -344,10 +336,15 @@ fun PlaceEditorScreen(
             Text(
                 when {
                     saving -> "Сохраняем…"
-                    editing -> "Сохранить изменения"
-                    else -> "Сохранить адрес"
+                    editing -> "Только сохранить"
+                    else -> "Только сохранить адрес"
                 },
             )
         }
+        Text(
+            "«Сохранить и включить сейчас» сразу запускает подмену на этой точке.",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 8.dp),
+        )
     }
 }

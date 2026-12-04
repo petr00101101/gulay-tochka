@@ -3,6 +3,7 @@ package ru.gulaytochka.app.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -15,15 +16,16 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import ru.gulaytochka.app.GulayApp
 import ru.gulaytochka.app.data.PlaceEntity
 import ru.gulaytochka.app.data.ScheduleSlotEntity
 import ru.gulaytochka.app.domain.ActiveTarget
 import ru.gulaytochka.app.domain.ScheduleEvaluator
 import ru.gulaytochka.app.geo.CoordParser
-import ru.gulaytochka.app.geo.CoverageBox
 import ru.gulaytochka.app.geo.GeoHit
-import ru.gulaytochka.app.geo.Region
 import ru.gulaytochka.app.mock.FakeGpsService
 import ru.gulaytochka.app.mock.ScheduleAlarms
 import ru.gulaytochka.app.util.Formatters
@@ -41,6 +43,9 @@ data class TodayUi(
     val needsExactAlarms: Boolean = false,
     val needsBatteryOpt: Boolean = false,
     val needsNotifications: Boolean = false,
+    val needsMockApp: Boolean = false,
+    /** Prefs say mock on, but location/notifications block FGS. */
+    val serviceBlocked: Boolean = false,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -55,9 +60,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val slots = container.schedules.observeSlots()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val hideMockPackages = container.prefs.hideMockPackagesFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
-
     val searchHits = MutableStateFlow<List<GeoHit>>(emptyList())
     val searching = MutableStateFlow(false)
     val reverseLabel = MutableStateFlow<String?>(null)
@@ -71,6 +73,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var reverseJob: Job? = null
     private var searchSeq = 0
     private var reverseSeq = 0
+    /** Serializes pin / schedule / clear / resume so stale snapshots cannot re-arm mock. */
+    private val opsMutex = Mutex()
 
     private fun toast(message: String) {
         _toast.tryEmit(message)
@@ -109,20 +113,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun onActivityResumed() {
         viewModelScope.launch {
-            val app = getApplication<Application>()
-            val snap = container.prefs.snapshot()
-            when {
-                snap.scheduleEnabled -> ScheduleAlarms.rescheduleNow(app)
-                snap.manualActive -> ScheduleAlarms.ensureManualWatchdogNow(app)
-                else -> ScheduleAlarms.cancelNow(app)
+            opsMutex.withLock {
+                val app = getApplication<Application>()
+                val snap = container.prefs.snapshot()
+                when {
+                    snap.scheduleEnabled -> ScheduleAlarms.rescheduleNow(app)
+                    snap.manualActive -> ScheduleAlarms.ensureManualWatchdogNow(app)
+                    else -> ScheduleAlarms.cancelNow(app)
+                }
+                when {
+                    !snap.scheduleEnabled && !snap.manualActive -> FakeGpsService.stop(app)
+                    !FakeGpsService.hasLocationPermission(app) -> FakeGpsService.stop(app)
+                    !MockStatus.hasNotifications(app) -> {
+                        // Do not refresh FGS without notifications - soft mode hard gate
+                        statusMessage.value = MockStatus.readinessMessage(app)
+                    }
+                    else -> FakeGpsService.refresh(app)
+                }
+                rebuildToday()
+                applySetupHints(snap.scheduleEnabled, snap.manualActive)
             }
-            when {
-                !snap.scheduleEnabled && !snap.manualActive -> FakeGpsService.stop(app)
-                !FakeGpsService.hasLocationPermission(app) -> FakeGpsService.stop(app)
-                else -> FakeGpsService.refresh(app)
-            }
-            rebuildToday()
-            applySetupHints(snap.scheduleEnabled)
         }
     }
 
@@ -168,15 +178,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             needsExactAlarms = prefs.scheduleEnabled && !MockStatus.canExactAlarms(app),
             needsBatteryOpt = (prefs.scheduleEnabled || prefs.manualActive) &&
                 MockStatus.needsBatteryOpt(app),
-            needsNotifications = (prefs.scheduleEnabled || prefs.manualActive) &&
-                !MockStatus.hasNotifications(app),
+            // Always show missing notifications in setup - not only after mock is on
+            needsNotifications = !MockStatus.hasNotifications(app),
+            needsMockApp = !MockStatus.isMockAppSelected(app),
+            serviceBlocked = (prefs.scheduleEnabled || prefs.manualActive) &&
+                MockStatus.readinessMessage(app) != null,
         )
     }
 
     fun refreshSetupHints() {
         viewModelScope.launch {
             val snap = container.prefs.snapshot()
-            applySetupHints(snap.scheduleEnabled)
+            applySetupHints(snap.scheduleEnabled, snap.manualActive)
             rebuildToday()
         }
     }
@@ -202,14 +215,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun applySetupHints(scheduleEnabled: Boolean) {
+    private fun applySetupHints(scheduleEnabled: Boolean, manualActive: Boolean = false) {
         val app = getApplication<Application>()
         val blocker = MockStatus.readinessMessage(app)
         if (blocker != null) {
             statusMessage.value = blocker
             return
         }
-        val soft = MockStatus.softSetupHints(app, scheduleEnabled)
+        val soft = MockStatus.softSetupHints(app, scheduleEnabled, manualActive)
         if (soft != null) {
             statusMessage.value = soft
             return
@@ -229,18 +242,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setScheduleEnabled(enabled: Boolean) {
         viewModelScope.launch {
+            opsMutex.withLock {
             val app = getApplication<Application>()
             if (enabled) {
                 MockStatus.readinessMessage(app)?.let {
                     statusMessage.value = it
-                    return@launch
+                    return@withLock
                 }
             }
             if (enabled) {
                 // Keep manual pin if set - it overrides schedule in resolveTarget until cleared
                 container.prefs.setScheduleEnabled(true)
                 ScheduleAlarms.rescheduleNow(app)
-                val started = FakeGpsService.start(app)
+                // Never await FGS start on Main - onStartCommand also needs Main (OEM deadlock)
+                val started = withContext(Dispatchers.Default) { FakeGpsService.start(app) }
                 if (!started) {
                     container.prefs.setScheduleEnabled(false)
                     val afterFail = container.prefs.snapshot()
@@ -251,12 +266,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     statusMessage.value = "Не удалось запустить сервис подмены - расписание не включено"
                     rebuildToday()
-                    return@launch
+                    return@withLock
                 }
                 val snap = container.prefs.snapshot()
                 val withPlaces = container.schedules.enabledWithPlaces()
                 val scheduleActive = ScheduleEvaluator.pickActive(withPlaces)
-                val soft = MockStatus.softSetupHints(app, scheduleEnabled = true)
+                val soft = MockStatus.softSetupHints(
+                    app,
+                    scheduleEnabled = true,
+                    manualActive = snap.manualActive,
+                )
                 statusMessage.value = when {
                     snap.manualActive ->
                         "Расписание включено - сейчас ручная точка (сбросьте, чтобы идти по слотам)"
@@ -280,64 +299,144 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 statusMessage.value = null
             }
             rebuildToday()
+            }
         }
     }
 
     fun pinPlaceNow(place: PlaceEntity) {
         viewModelScope.launch {
-            val app = getApplication<Application>()
-            MockStatus.readinessMessage(app)?.let {
-                statusMessage.value = it
-                return@launch
-            }
-            // Manual pin overrides schedule in resolveTarget - keep scheduleEnabled + alarms
-            val scheduleOn = container.prefs.snapshot().scheduleEnabled
-            container.prefs.setManualPin(
-                active = true,
-                placeId = place.id,
-                lat = place.lat,
-                lng = place.lng,
-                label = place.name.ifBlank { place.address },
-            )
-            val started = FakeGpsService.start(app)
-            if (!started) {
-                container.prefs.clearManualPin()
-                statusMessage.value = "Не удалось запустить подмену"
-                rebuildToday()
-                return@launch
-            }
-            if (!scheduleOn) {
-                ScheduleAlarms.ensureManualWatchdogNow(app)
-            }
-            val soft = MockStatus.mockAppHint(app)
-            statusMessage.value = buildString {
-                if (scheduleOn) {
-                    append("Ручная точка: ${place.name} (расписание на паузе до сброса)")
-                } else {
-                    append("Ручная точка: ${place.name}")
-                }
-                if (soft != null) append(" · ").append(soft)
-            }
-            rebuildToday()
+            opsMutex.withLock { pinPlaceNowInternal(place) }
         }
+    }
+
+    private suspend fun pinPlaceNowInternal(place: PlaceEntity) {
+        val app = getApplication<Application>()
+        MockStatus.readinessMessage(app)?.let {
+            statusMessage.value = it
+            return
+        }
+        // Manual pin works with or without schedule; overrides active slot until cleared
+        val scheduleOn = container.prefs.snapshot().scheduleEnabled
+        container.prefs.setManualPin(
+            active = true,
+            placeId = place.id,
+            lat = place.lat,
+            lng = place.lng,
+            label = place.name.ifBlank { place.address },
+        )
+        // Never await FGS start on Main - onStartCommand also needs Main (OEM deadlock)
+        val started = withContext(Dispatchers.Default) { FakeGpsService.start(app) }
+        if (!started) {
+            container.prefs.clearManualPin()
+            statusMessage.value = "Не удалось запустить подмену"
+            rebuildToday()
+            return
+        }
+        if (!scheduleOn) {
+            ScheduleAlarms.ensureManualWatchdogNow(app)
+        }
+        val soft = MockStatus.softSetupHints(app, scheduleOn, manualActive = true)
+        statusMessage.value = buildString {
+            if (scheduleOn) {
+                append("Точка сейчас: ${place.name} (расписание на паузе до сброса)")
+            } else {
+                append("Точка сейчас: ${place.name}")
+            }
+            if (soft != null) append(" · ").append(soft)
+        }
+        rebuildToday()
     }
 
     fun clearManual() {
         viewModelScope.launch {
-            val app = getApplication<Application>()
-            container.prefs.clearManualPin()
-            val snap = container.prefs.snapshot()
-            if (!snap.scheduleEnabled) {
-                ScheduleAlarms.cancelNow(app)
-                FakeGpsService.stop(app)
-                statusMessage.value = null
-            } else {
-                ScheduleAlarms.rescheduleNow(app)
-                FakeGpsService.refresh(app)
-                statusMessage.value = "Ручная точка сброшена - снова по расписанию"
+            opsMutex.withLock {
+                val app = getApplication<Application>()
+                container.prefs.clearManualPin()
+                val snap = container.prefs.snapshot()
+                if (!snap.scheduleEnabled) {
+                    ScheduleAlarms.cancelNow(app)
+                    FakeGpsService.stop(app)
+                    statusMessage.value = null
+                } else {
+                    ScheduleAlarms.rescheduleNow(app)
+                    FakeGpsService.refresh(app)
+                    statusMessage.value = "Ручная точка сброшена - снова по расписанию"
+                }
+                rebuildToday()
             }
-            rebuildToday()
         }
+    }
+
+    /**
+     * Move the active mock pin without restarting FGS.
+     * Creates a manual pin from the current active target if needed.
+     */
+    fun moveActivePin(lat: Double, lng: Double) {
+        viewModelScope.launch {
+            opsMutex.withLock {
+                applyMovedPin(lat, lng)
+            }
+        }
+    }
+
+    /** Nudge active pin by metres north / east (negative = south / west). */
+    fun nudgeActivePin(metersNorth: Double, metersEast: Double) {
+        viewModelScope.launch {
+            opsMutex.withLock {
+                val snap = container.prefs.snapshot()
+                val lat = snap.manualLat ?: _today.value.active?.lat
+                val lng = snap.manualLng ?: _today.value.active?.lng
+                if (lat == null || lng == null) {
+                    statusMessage.value = "Сначала включите точку"
+                    return@withLock
+                }
+                val dLat = metersNorth / 111_320.0
+                val dLng = metersEast /
+                    (111_320.0 * kotlin.math.cos(Math.toRadians(lat)).coerceAtLeast(0.2))
+                applyMovedPin(lat + dLat, lng + dLng)
+            }
+        }
+    }
+
+    /**
+     * Manual override from map move. Detach placeId when leaving a schedule slot
+     * so clearing manual does not jump back to the old saved place coords.
+     */
+    private suspend fun applyMovedPin(lat: Double, lng: Double) {
+        val app = getApplication<Application>()
+        val snap = container.prefs.snapshot()
+        val active = _today.value.active
+        if (!snap.manualActive && !snap.scheduleEnabled && active == null) {
+            statusMessage.value = "Сначала включите точку"
+            return
+        }
+        MockStatus.readinessMessage(app)?.let {
+            statusMessage.value = it
+            return
+        }
+        val fromScheduleSlot = !snap.manualActive && snap.scheduleEnabled
+        val label = when {
+            fromScheduleSlot -> "Точка на карте"
+            snap.manualActive -> snap.manualLabel ?: "Ручная точка"
+            else -> active?.label ?: "Точка на карте"
+        }
+        val placeId = when {
+            fromScheduleSlot -> null
+            else -> snap.manualPlaceId
+        }
+        container.prefs.setManualPin(
+            active = true,
+            placeId = placeId,
+            lat = lat,
+            lng = lng,
+            label = label,
+        )
+        if (!snap.scheduleEnabled) {
+            ScheduleAlarms.ensureManualWatchdogNow(app)
+        }
+        FakeGpsService.refresh(app)
+        statusMessage.value = "Точка сдвинута"
+        rebuildToday()
     }
 
     fun clearEditorState() {
@@ -356,13 +455,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         lng: Double,
         regionKey: String,
         id: Long = 0,
+        pinNow: Boolean = false,
         onDone: (Boolean) -> Unit = {},
     ) {
         viewModelScope.launch {
+            opsMutex.withLock {
+            val label = name.ifBlank { address.take(40) }
             val placeId = container.places.save(
                 PlaceEntity(
                     id = id,
-                    name = name.ifBlank { address.take(40) },
+                    name = label,
                     address = address,
                     lat = lat,
                     lng = lng,
@@ -372,80 +474,99 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (placeId < 0L) {
                 toast("Не удалось сохранить адрес на диск")
                 onDone(false)
-                return@launch
+                return@withLock
             }
+            val place = PlaceEntity(
+                id = placeId,
+                name = label,
+                address = address,
+                lat = lat,
+                lng = lng,
+                regionKey = regionKey,
+            )
             // Keep manual pin coords in sync if this place is currently pinned
             val snap = container.prefs.snapshot()
-            if (snap.manualActive && snap.manualPlaceId == placeId) {
+            if (!pinNow && snap.manualActive && snap.manualPlaceId == placeId) {
                 container.prefs.setManualPin(
                     active = true,
                     placeId = placeId,
                     lat = lat,
                     lng = lng,
-                    label = name.ifBlank { address.take(40) },
+                    label = label,
                 )
                 FakeGpsService.refresh(getApplication())
             }
             clearEditorState()
-            toast("Адрес сохранён")
-            rebuildToday()
+            if (pinNow) {
+                pinPlaceNowInternal(place)
+            } else {
+                toast("Адрес сохранён")
+                rebuildToday()
+            }
             onDone(true)
+            }
         }
     }
 
     fun deletePlace(place: PlaceEntity) {
         viewModelScope.launch {
-            val app = getApplication<Application>()
-            val snap = container.prefs.snapshot()
-            if (snap.manualPlaceId == place.id ||
-                (snap.manualActive && snap.manualLat == place.lat && snap.manualLng == place.lng)
-            ) {
-                container.prefs.clearManualPin()
+            opsMutex.withLock {
+                val app = getApplication<Application>()
+                val snap = container.prefs.snapshot()
+                val pinnedHere = snap.manualPlaceId == place.id ||
+                    (snap.manualActive && snap.manualLat == place.lat && snap.manualLng == place.lng)
+                val ok = container.places.delete(place)
+                if (!ok) {
+                    toast("Не удалось удалить адрес")
+                    return@withLock
+                }
+                if (pinnedHere) {
+                    container.prefs.clearManualPin()
+                }
+                toast("Адрес удалён")
+                syncAlarmsAndService(app)
+                rebuildToday()
             }
-            val ok = container.places.delete(place)
-            if (!ok) {
-                toast("Не удалось удалить адрес")
-                return@launch
-            }
-            toast("Адрес удалён")
-            syncAlarmsAndService(app)
-            rebuildToday()
         }
     }
 
     fun saveSlot(slot: ScheduleSlotEntity) {
         viewModelScope.launch {
-            val app = getApplication<Application>()
-            if (container.places.get(slot.placeId) == null) {
-                toast("Адрес для слота не найден - выберите другой")
-                return@launch
+            opsMutex.withLock {
+                val app = getApplication<Application>()
+                if (container.places.get(slot.placeId) == null) {
+                    toast("Адрес для слота не найден - выберите другой")
+                    return@withLock
+                }
+                if (slot.daysMask == 0) {
+                    toast("Выберите хотя бы один день")
+                    return@withLock
+                }
+                val id = container.schedules.save(slot)
+                if (id < 0L) {
+                    toast("Не удалось сохранить слот")
+                    return@withLock
+                }
+                syncAlarmsAndService(app)
+                toast(if (slot.id == 0L) "Слот добавлен" else "Слот сохранён")
+                rebuildToday()
             }
-            if (slot.daysMask == 0) {
-                toast("Выберите хотя бы один день")
-                return@launch
-            }
-            val id = container.schedules.save(slot)
-            if (id < 0L) {
-                toast("Не удалось сохранить слот")
-                return@launch
-            }
-            syncAlarmsAndService(app)
-            toast(if (slot.id == 0L) "Слот добавлен" else "Слот сохранён")
-            rebuildToday()
         }
     }
 
     fun deleteSlot(id: Long) {
         viewModelScope.launch {
-            val app = getApplication<Application>()
-            val ok = container.schedules.delete(id)
-            if (!ok) {
-                toast("Не удалось удалить слот")
-                return@launch
+            opsMutex.withLock {
+                val app = getApplication<Application>()
+                val ok = container.schedules.delete(id)
+                if (!ok) {
+                    toast("Не удалось удалить слот")
+                    return@withLock
+                }
+                toast("Слот удалён")
+                syncAlarmsAndService(app)
+                rebuildToday()
             }
-            toast("Слот удалён")
-            syncAlarmsAndService(app)
-            rebuildToday()
         }
     }
 
@@ -463,7 +584,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun searchAddress(query: String, region: Region) {
+    fun searchAddress(query: String) {
         searchJob?.cancel()
         val seq = ++searchSeq
         searchJob = viewModelScope.launch {
@@ -481,7 +602,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     return@launch
                 }
                 if (seq == searchSeq) editorHint.value = null
-                val hits = container.nominatim.search(query, region)
+                val hits = container.nominatim.search(query)
                 if (seq == searchSeq) searchHits.value = hits
             } finally {
                 if (seq == searchSeq) searching.value = false
@@ -504,10 +625,4 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun parseCoords(raw: String): Pair<Double, Double>? = CoordParser.parse(raw)
-
-    fun inCoverage(lat: Double, lng: Double) = CoverageBox.contains(lat, lng)
-
-    fun setHideMock(packages: Set<String>) {
-        viewModelScope.launch { container.prefs.setHideMockPackages(packages) }
-    }
 }

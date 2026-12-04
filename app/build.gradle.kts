@@ -7,14 +7,15 @@ plugins {
 
 android {
     namespace = "ru.gulaytochka.app"
-    compileSdk = 35
+    compileSdk = 36
+    buildToolsVersion = "36.0.0"
 
     defaultConfig {
         applicationId = "ru.gulaytochka.app"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 30
-        versionName = "1.3.4"
+        targetSdk = 36
+        versionCode = 38
+        versionName = "1.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

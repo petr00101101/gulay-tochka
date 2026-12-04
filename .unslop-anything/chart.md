@@ -5,11 +5,11 @@ Platforms: Android (phone/emulator; no tablet-specific layout)
 Visits: on
 
 ## Top tasks
-1. Включить расписание подмены и видеть активную точку - вкладка «Сегодня»
-2. Добавить адрес (поиск / карта / координаты) - «Адреса» → редактор
-3. Привязать слот по дням и времени - «Расписание»
-4. Выдать разрешения и выбрать mock-приложение - «Настройки»
-5. (Docs) Понять продукт и собрать APK - GitHub README
+1. Включить точку сразу (без расписания) - «Сегодня» → «Включить точку»
+2. Сдвинуть активную точку - «Двигать по карте» (тап / стрелки)
+3. Добавить адрес (поиск / карта / координаты) - карта из «Включить» или «Адреса»
+4. Привязать слот по дням и времени - «Расписание» (опционально)
+5. Один раз: разрешения + mock-приложение - чеклист на «Сегодня» / «Настройки»
 
 ## Docs
 - README is a site surface: product job first, screenshots, task path; no local machine paths
@@ -30,6 +30,6 @@ Visits: on
 
 ## Off limits
 - GPS+NETWORK mock providers only
-- Coverage box (Москва+МО+соседние области)
+- Worldwide places (no regional lock)
 - Inclusive schedule end times
 - Alarm/FGS soft-mock lifecycle

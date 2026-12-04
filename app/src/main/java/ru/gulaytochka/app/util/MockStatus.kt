@@ -93,12 +93,18 @@ object MockStatus {
         }
     }
 
-    /** Combined soft hints for resume / schedule-on status line. */
-    fun softSetupHints(context: Context, scheduleEnabled: Boolean): String? {
+    /** Combined soft hints for resume / active mock status line. */
+    fun softSetupHints(
+        context: Context,
+        scheduleEnabled: Boolean,
+        manualActive: Boolean = false,
+    ): String? {
         val parts = buildList {
             mockAppHint(context)?.let { add(it) }
             if (scheduleEnabled) {
                 exactAlarmHint(context)?.let { add(it) }
+            }
+            if (scheduleEnabled || manualActive) {
                 batteryHint(context)?.let { add(it) }
             }
         }

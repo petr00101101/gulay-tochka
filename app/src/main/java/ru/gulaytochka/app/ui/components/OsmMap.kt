@@ -27,6 +27,7 @@ fun OsmMap(
     centerLng: Double,
     pinLat: Double?,
     pinLng: Double?,
+    zoom: Double = 12.0,
     onMapClick: (Double, Double) -> Unit,
 ) {
     val context = LocalContext.current
@@ -43,7 +44,7 @@ fun OsmMap(
             setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             setBackgroundColor(Color.rgb(231, 237, 242))
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
-            controller.setZoom(12.0)
+            controller.setZoom(zoom)
             isTilesScaledToDpi = true
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -121,7 +122,7 @@ fun OsmMap(
                         lastCenter[0] = centerLat
                         lastCenter[1] = centerLng
                     } else {
-                        // Region chip changed while pin stays - recenter viewport
+                        // Center request changed while pin stays - recenter viewport
                         val centerMoved =
                             lastCenter[0] != centerLat || lastCenter[1] != centerLng
                         if (centerMoved) {

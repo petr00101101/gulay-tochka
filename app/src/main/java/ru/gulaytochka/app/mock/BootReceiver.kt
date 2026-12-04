@@ -27,7 +27,9 @@ class BootReceiver : BroadcastReceiver() {
                             snap.scheduleEnabled -> ScheduleAlarms.rescheduleNow(context)
                             snap.manualActive -> ScheduleAlarms.ensureManualWatchdogNow(context)
                         }
-                        if (FakeGpsService.hasLocationPermission(context)) {
+                        if (FakeGpsService.hasLocationPermission(context) &&
+                            ru.gulaytochka.app.util.MockStatus.hasNotifications(context)
+                        ) {
                             FakeGpsService.start(context)
                         }
                     } else {

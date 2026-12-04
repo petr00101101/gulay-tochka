@@ -45,6 +45,7 @@ import ru.gulaytochka.app.geo.GeoIntentParser
 import ru.gulaytochka.app.mock.FakeGpsService
 import ru.gulaytochka.app.ui.AppViewModel
 import ru.gulaytochka.app.ui.screens.MoreScreen
+import ru.gulaytochka.app.ui.screens.MovePinScreen
 import ru.gulaytochka.app.ui.screens.PlaceEditorScreen
 import ru.gulaytochka.app.ui.screens.PlacesScreen
 import ru.gulaytochka.app.ui.screens.ScheduleScreen
@@ -95,7 +96,6 @@ class MainActivity : ComponentActivity() {
                 val today by vm.today.collectAsState()
                 val places by vm.places.collectAsState()
                 val slots by vm.slots.collectAsState()
-                val hidePkgs by vm.hideMockPackages.collectAsState()
                 val hits by vm.searchHits.collectAsState()
                 val searching by vm.searching.collectAsState()
                 val reverse by vm.reverseLabel.collectAsState()
@@ -106,6 +106,7 @@ class MainActivity : ComponentActivity() {
 
                 var tab by rememberSaveable { mutableStateOf(0) }
                 var editingPlace by rememberSaveable { mutableStateOf(false) }
+                var movingPin by rememberSaveable { mutableStateOf(false) }
                 var editingEntityId by rememberSaveable { mutableLongStateOf(0L) }
                 val editingEntity = remember(editingEntityId, places) {
                     places.find { it.id == editingEntityId }
@@ -139,13 +140,19 @@ class MainActivity : ComponentActivity() {
                     editingEntityId = 0L
                     editingPlace = false
                 }
+                BackHandler(enabled = movingPin) {
+                    movingPin = false
+                }
+                LaunchedEffect(today.active, movingPin) {
+                    if (movingPin && today.active == null) movingPin = false
+                }
 
                 // One Scaffold so snackbars work in place editor too
                 Scaffold(
                     contentWindowInsets = WindowInsets.safeDrawing,
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     bottomBar = {
-                        if (!editingPlace) {
+                        if (!editingPlace && !movingPin) {
                             NavigationBar {
                                 NavigationBarItem(
                                     selected = tab == 0,
@@ -186,7 +193,17 @@ class MainActivity : ComponentActivity() {
                     },
                 ) { padding ->
                     Box(Modifier.padding(padding)) {
-                        if (editingPlace) {
+                        if (movingPin && today.active != null) {
+                            val target = today.active!!
+                            MovePinScreen(
+                                label = target.label,
+                                lat = target.lat,
+                                lng = target.lng,
+                                onNudge = vm::nudgeActivePin,
+                                onTapMove = vm::moveActivePin,
+                                onBack = { movingPin = false },
+                            )
+                        } else if (editingPlace) {
                             val entity = editingEntity
                             PlaceEditorScreen(
                                 hits = hits,
@@ -196,12 +213,11 @@ class MainActivity : ComponentActivity() {
                                 placeId = entity?.id ?: 0L,
                                 initialName = entity?.name,
                                 initialAddress = entity?.address,
-                                initialRegionKey = entity?.regionKey,
                                 initialLat = entity?.lat ?: geo?.first,
                                 initialLng = entity?.lng ?: geo?.second,
                                 onSearch = vm::searchAddress,
                                 onReverse = vm::reverse,
-                                onSave = { name, address, lat, lng, regionKey, onFinished ->
+                                onSave = { name, address, lat, lng, regionKey, pinNow, onFinished ->
                                     vm.savePlace(
                                         name,
                                         address,
@@ -209,12 +225,14 @@ class MainActivity : ComponentActivity() {
                                         lng,
                                         regionKey,
                                         id = entity?.id ?: 0L,
+                                        pinNow = pinNow,
                                     ) { ok ->
                                         onFinished(ok)
                                         if (ok) {
                                             pendingGeo.value = null
                                             editingEntityId = 0L
                                             editingPlace = false
+                                            if (pinNow) tab = 0
                                         }
                                     }
                                 },
@@ -225,7 +243,6 @@ class MainActivity : ComponentActivity() {
                                     editingPlace = false
                                 },
                                 parseCoords = vm::parseCoords,
-                                inCoverage = vm::inCoverage,
                             )
                         } else {
                             when (tab) {
@@ -245,6 +262,25 @@ class MainActivity : ComponentActivity() {
                                         ru.gulaytochka.app.util.SetupIntents.requestIgnoreBatteryOptimizations(
                                             this@MainActivity,
                                         )
+                                    },
+                                    onOpenDeveloperOptions = {
+                                        ru.gulaytochka.app.util.SetupIntents.openDeveloperOptions(
+                                            this@MainActivity,
+                                        )
+                                    },
+                                    onPinNow = { place ->
+                                        movingPin = false
+                                        vm.pinPlaceNow(place)
+                                    },
+                                    onPickOnMap = {
+                                        movingPin = false
+                                        pendingGeo.value = null
+                                        editingEntityId = 0L
+                                        editingPlace = true
+                                        tab = 1
+                                    },
+                                    onOpenMovePin = {
+                                        if (today.active != null) movingPin = true
                                     },
                                 )
                                 1 -> PlacesScreen(
@@ -269,8 +305,6 @@ class MainActivity : ComponentActivity() {
                                     onDelete = vm::deleteSlot,
                                 )
                                 else -> MoreScreen(
-                                    selectedPackages = hidePkgs,
-                                    onPackagesChange = vm::setHideMock,
                                     onPermissionsChanged = { result ->
                                         locationGranted.value =
                                             FakeGpsService.hasLocationPermission(this@MainActivity)

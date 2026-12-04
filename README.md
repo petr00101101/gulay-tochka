@@ -9,7 +9,7 @@ Fake GPS по расписанию для Android.
   <img src="docs/screenshots/02-places.png" width="160" alt="Список адресов с Красной площадью" />
   <img src="docs/screenshots/03-schedule.png" width="160" alt="Расписание: форма слота и активный интервал 00:00-23:59" />
   <img src="docs/screenshots/04-settings.png" width="160" alt="Настройки: быстрый старт и мягкая подмена" />
-  <img src="docs/screenshots/05-place-editor.png" width="160" alt="Редактор адреса: карта OpenStreetMap и регионы" />
+  <img src="docs/screenshots/05-place-editor.png" width="160" alt="Редактор адреса: карта OpenStreetMap" />
 </p>
 
 ## Как пользоваться
@@ -25,18 +25,20 @@ Fake GPS по расписанию для Android.
 
 - Несколько слотов в день, разные адреса; при пересечении побеждает тот, что **начинается позже**; конец интервала включительный (`00:00-23:59` = весь день).
 - Ручная точка поверх расписания, без сброса слотов.
-- Адреса: поиск Nominatim, карта OpenStreetMap, координаты. Зона: Москва, МО и соседние области.
+- Адреса: поиск Nominatim, карта OpenStreetMap, координаты - по всему миру.
 - Inject только в `gps` + `network`, foreground-сервис, будильники, boot и смена времени.
 - Deep link `geo:` открывает редактор.
-- В настройках мягкая подмена и чеклист пакетов для Hide Mock / LSPosed (модуль в APK **не** встроен).
+- В настройках: разрешения, developer options, политика конфиденциальности.
 
 Пакет `ru.gulaytochka.app` · Android 8+ · Kotlin / Compose / Material 3 · MIT.
 
 ## Честно про ограничения
 
-Без root Android помечает локацию как mock. Часть приложений это видит. Жёсткая подмена (Magisk / Hide Mock) описана в приложении, но остаётся отдельным слоем.
+Без root Android помечает локацию как mock. Часть приложений это видит - это ограничение платформы.
 
 Нет облака и аналитики: адреса и слоты лежат на устройстве. Поиск адресов ходит в Nominatim. Карта берёт тайлы OSM.
+
+[Политика конфиденциальности](PRIVACY.md)
 
 Не для обхода законов, мошенничества или нарушения чужих ToS.
 
@@ -61,11 +63,13 @@ APK: `app/build/outputs/apk/debug/app-debug.apk`
 app/src/main/java/ru/gulaytochka/app/
   ui/       экраны Compose, ViewModel, тема
   data/     JSON store, prefs
-  geo/      Nominatim, регионы, geo:
+  geo/      Nominatim (world), geo:
   mock/     FakeGpsEngine, FGS, alarms, receivers
   domain/   активный и ближайший слот
-  util/     MockStatus, SetupIntents, Hide Mock catalog
+  util/     MockStatus, SetupIntents
 docs/screenshots/
+PRIVACY.md
+
 ```
 
 Issues и PR: https://github.com/petr00101101/gulay-tochka  

@@ -23,3 +23,7 @@ build-log.txt
 build-error.txt
 design/*.zip
 design/*_f/
+
+# Third-party skill clone (install locally; nested .git)
+.cursor/skills/appstore-review-skill/
+

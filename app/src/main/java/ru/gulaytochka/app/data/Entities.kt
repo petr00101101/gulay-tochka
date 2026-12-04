@@ -9,7 +9,7 @@ data class PlaceEntity(
     val address: String,
     val lat: Double,
     val lng: Double,
-    val regionKey: String = "msk",
+    val regionKey: String = "world",
     val createdAt: Long = System.currentTimeMillis(),
 )
 

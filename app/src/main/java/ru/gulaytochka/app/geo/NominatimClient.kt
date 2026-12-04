@@ -28,41 +28,19 @@ class NominatimClient(
     private val gate = Mutex()
     private var lastRequestAt = 0L
 
-    suspend fun search(query: String, region: Region): List<GeoHit> = withContext(Dispatchers.IO) {
+    /** Worldwide search - no country or viewbox lock. */
+    suspend fun search(query: String): List<GeoHit> = withContext(Dispatchers.IO) {
         if (query.isBlank()) return@withContext emptyList()
-        val q = if (query.contains(region.queryPrefix, ignoreCase = true)) {
-            query
-        } else {
-            "${region.queryPrefix}, $query"
-        }
-        val bounded = searchRequest(
-            q = q,
-            viewbox = region.searchViewbox(),
-            bounded = true,
-        )
-        if (bounded.isNotEmpty()) return@withContext bounded
-        // Edge of region / adjacent oblast: retry with full coverage, not hard-bounded
-        searchRequest(
-            q = q,
-            viewbox = CoverageBox.viewboxParam(),
-            bounded = false,
-        ).filter { CoverageBox.contains(it.lat, it.lng) }
+        searchRequest(query.trim())
     }
 
-    private suspend fun searchRequest(
-        q: String,
-        viewbox: String,
-        bounded: Boolean,
-    ): List<GeoHit> {
+    private suspend fun searchRequest(q: String): List<GeoHit> {
         val url = "https://nominatim.openstreetmap.org/search".toHttpUrl().newBuilder()
             .addQueryParameter("q", q)
             .addQueryParameter("format", "json")
             .addQueryParameter("addressdetails", "1")
-            .addQueryParameter("limit", "8")
-            .addQueryParameter("countrycodes", "ru")
+            .addQueryParameter("limit", "10")
             .addQueryParameter("accept-language", "ru")
-            .addQueryParameter("viewbox", viewbox)
-            .addQueryParameter("bounded", if (bounded) "1" else "0")
             .build()
         val body = executeThrottled(url.toString()) ?: return emptyList()
         return try {
@@ -107,7 +85,6 @@ class NominatimClient(
         val wait = 1100L - (System.currentTimeMillis() - lastRequestAt)
         if (wait > 0) delay(wait)
         val body = execute(url)
-        // Throttle from end of request to respect Nominatim 1 req/s policy
         lastRequestAt = System.currentTimeMillis()
         body
     }
@@ -116,7 +93,10 @@ class NominatimClient(
         return try {
             val req = Request.Builder()
                 .url(url)
-                .header("User-Agent", "GulayTochka/1.3.3 (Android; ru.gulaytochka.app; https://github.com/petr00101101/gulay-tochka)")
+                .header(
+                    "User-Agent",
+                    "GulayTochka/1.5.0 (Android; ru.gulaytochka.app; https://github.com/petr00101101/gulay-tochka)",
+                )
                 .header("Accept", "application/json")
                 .header("Accept-Language", "ru")
                 .build()

@@ -20,18 +20,12 @@ class Prefs(private val context: Context) {
     private val manualLat = doublePreferencesKey("manual_lat")
     private val manualLng = doublePreferencesKey("manual_lng")
     private val manualLabel = stringPreferencesKey("manual_label")
-    private val hideMockPackages = stringPreferencesKey("hide_mock_packages")
 
     val scheduleEnabledFlow: Flow<Boolean> =
         context.dataStore.data.map { it[scheduleEnabled] ?: false }
 
     val manualActiveFlow: Flow<Boolean> =
         context.dataStore.data.map { it[manualActive] ?: false }
-
-    val hideMockPackagesFlow: Flow<Set<String>> =
-        context.dataStore.data.map { prefs ->
-            prefs[hideMockPackages].toPackageSet()
-        }
 
     suspend fun setScheduleEnabled(value: Boolean) {
         context.dataStore.edit { it[scheduleEnabled] = value }
@@ -73,23 +67,9 @@ class Prefs(private val context: Context) {
             manualLat = p[manualLat],
             manualLng = p[manualLng],
             manualLabel = p[manualLabel],
-            hideMockPackages = p[hideMockPackages].toPackageSet(),
         )
     }
-
-    suspend fun setHideMockPackages(packages: Set<String>) {
-        context.dataStore.edit {
-            it[hideMockPackages] = packages.sorted().joinToString(",")
-        }
-    }
 }
-
-private fun String?.toPackageSet(): Set<String> =
-    this?.split(',')
-        ?.map { it.trim() }
-        ?.filter { it.isNotEmpty() }
-        ?.toSet()
-        ?: emptySet()
 
 data class PrefsSnapshot(
     val scheduleEnabled: Boolean = false,
@@ -98,5 +78,4 @@ data class PrefsSnapshot(
     val manualLat: Double? = null,
     val manualLng: Double? = null,
     val manualLabel: String? = null,
-    val hideMockPackages: Set<String> = emptySet(),
 )

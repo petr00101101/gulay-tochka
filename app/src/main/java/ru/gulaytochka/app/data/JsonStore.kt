@@ -68,7 +68,7 @@ class JsonStore(context: Context) {
                 address = "Москва, Красная площадь",
                 lat = 55.7539,
                 lng = 37.6208,
-                regionKey = "msk",
+                regionKey = "world",
             ),
         ),
         slots = listOf(
